@@ -7,14 +7,30 @@
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <style>
 .rec{max-width:900px;padding:14px 18px 80px}
+/* the database: a bare grid. White everywhere, black and hairline rules, no fills. */
+nav{border-bottom:0;padding:6px 18px 2px;gap:14px}
+nav a,nav button{background:none;border:0;margin:0;padding:0;font-size:12.5px}
+nav a.on,nav button.on{background:none;font-weight:700}
+nav a:hover,nav button:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+th{background:var(--paper);font-weight:700;border-bottom:1px solid var(--line)}
+th:hover{background:var(--paper);text-decoration:underline;text-underline-offset:3px}
+tr.row:hover td{background:var(--paper)}
+tr.row:hover .t a{text-decoration:underline;text-underline-offset:3px}
+.t{font-weight:400}
+input:focus,select:focus{background:var(--paper);outline:1px solid var(--line)}
+button.pill:hover{background:var(--paper);text-decoration:underline}
+.rec{max-width:900px;padding:14px 18px 80px}
 .rec h2{font-size:18px;margin:4px 0 12px}
-.rec h3{font-size:12px;margin:22px 0 0;padding:3px 7px;background:var(--head);border:1px solid var(--line);border-bottom:0}
-.rec table{width:100%}
+.rec h3{font-size:12.5px;font-weight:700;margin:26px 0 6px;padding:0;background:none;border:0}
+.rec table{width:100%;border-top:1px solid var(--line)}
 .rec td,.rec th{cursor:auto}
 .rec th{position:static}
-.rec .kv td:first-child{width:150px;background:var(--head)}
+.rec th:hover{text-decoration:none}
+.rec .kv{border-top:0}
+.rec .kv td:first-child{width:150px;background:none;font-weight:700}
 .rec .desc{max-width:70ch;margin:8px 0 0;font-size:13px;line-height:1.55}
 .rec .src{font-size:11.5px;margin-top:3px}
+.rec .ed{font-size:11.5px;margin:0 0 4px}
 .rec .tags a{margin-right:10px;white-space:nowrap}
 .rec .cols{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
 .rec .cols>div:first-child{flex:1 1 480px;min-width:0}
@@ -23,9 +39,9 @@
 .rec a:hover{text-decoration:underline;text-underline-offset:3px}
 .rec .n{text-align:right;width:1%;white-space:nowrap}
 #filters select{max-width:170px}
-.about{margin:6px 10px 2px;font-size:12.5px;color:var(--dim,#666);max-width:90ch;line-height:1.5}
-td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:cover;display:block;border-radius:2px}
-.ver{font-size:11px;color:var(--dim,#777);margin-left:6px;white-space:nowrap}
+#filters .chk{margin-right:12px}
+td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:cover;display:block}
+.ver{font-size:11px;margin-left:6px;white-space:nowrap}
 
 </style>
 </head>
@@ -34,6 +50,6 @@ td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:co
   <h1><a href="../../../">domebase</a>/<a href="../../">database</a>/<a href="../">festivals</a>/Best of Earth (International Cooperation of Fulldome Festivals)</h1>
   <div class="menu"><span class="on">database</span><a href="../../../library/">library</a><a href="../../../lab/">readings</a><a href="../../../sketch/">lab</a></div>
 </header>
-<main class="rec"><h2>Best of Earth (International Cooperation of Fulldome Festivals)</h2><h3 id="boe-2023">Best of Earth 2023</h3><div class="src" style="padding:3px 7px;border:1px solid var(--line);border-bottom:0">6 works</div><table class=""><thead><tr><th>work</th><th>credits</th><th>section</th><th>award</th></tr></thead><tbody><tr><td><a href="../../works/bebe-symphonique/">Bébé Symphonique</a></td><td><a href="../../people/nicolas-lemieux/">Nicolas Lemieux</a>, <a href="../../people/isabelle-painchaud/">Isabelle Painchaud</a></td><td>Awards</td><td>Special Jury Selection</td></tr><tr><td><a href="../../works/ginofitas/">Ginófitas</a></td><td></td><td>Awards</td><td>Best Student Film</td></tr><tr><td><a href="../../works/grandmas-house/">Grandmas house</a></td><td></td><td>Awards</td><td>Best Short Film</td></tr><tr><td><a href="../../works/lands-of-the-americas/">Lands of the Americas</a></td><td><a href="../../people/patrick-bosse/">Patrick Bossé</a>, <a href="../../people/pascal-pelletier/">Pascal Pelletier</a></td><td>Awards</td><td>Best Feature Film</td></tr><tr><td><a href="../../works/partita-for-8-voices/">Partita for 8 Voices</a></td><td><a href="../../people/michek-d-t-lam/">Michek D.T Lam</a></td><td>Awards</td><td>Best Art &amp; Experiment Film</td></tr><tr><td><a href="../../works/worlds-of-ice/">Worlds of Ice</a></td><td><a href="../../people/philippe-baylaucq/">Philippe Baylaucq</a>, <a href="../../people/rene-chenier/">René Chénier</a></td><td>Awards</td><td>Best Science &amp; Education Film</td></tr></tbody></table><h3 id="boe-2021">Best of Earth 2021</h3><div class="src" style="padding:3px 7px;border:1px solid var(--line);border-bottom:0">6 works</div><table class=""><thead><tr><th>work</th><th>credits</th><th>section</th><th>award</th></tr></thead><tbody><tr><td><a href="../../works/a-toothless-grin/">A Toothless Grin</a></td><td><a href="../../people/kristin-jakubek/">Kristin Jakubek</a>, <a href="../../people/bauhaus-university-weimar/">Bauhaus University Weimar</a></td><td>Awards</td><td>Best Student Film</td></tr><tr><td><a href="../../works/ayahuasca-kosmik-journey/">Ayahuasca: Kosmik Journey</a></td><td><a href="../../people/jan-kounen/">Jan Kounen</a>, <a href="../../people/atlas-v/">Atlas V</a>, <a href="../../people/a-bahn/">a_BAHN</a></td><td>Awards</td><td>Special Jury Selection</td></tr><tr><td><a href="../../works/in-the-land-of-the-flabby-schnook/">In the Land of the Flabby Schnook</a></td><td><a href="../../people/francis-gelinas/">Francis Gélinas</a>, <a href="../../people/couleur-tv/">Couleur TV</a></td><td>Awards</td><td>Best Short Film</td></tr><tr><td><a href="../../works/legend-of-the-enchanted-reef/">Kaluoka’hina – The Enchanted Reef</a></td><td><a href="../../people/peter-popp/">Peter Popp</a>, <a href="../../people/softmachine/">Softmachine</a>, <a href="../../people/softmachine-immersive-productions/">Softmachine Immersive Productions</a></td><td>Awards</td><td>Best Feature Film</td></tr><tr><td><a href="../../works/living-worlds/">Living Worlds</a></td><td><a href="../../people/ryan-wyatt/">Ryan Wyatt</a>, <a href="../../people/cheryl-vanderbilt/">Cheryl Vanderbilt</a>, <a href="../../people/california-academy-of-sciences/">California Academy of Sciences</a></td><td>Awards</td><td>Best Science &amp; Education Film</td></tr><tr><td><a href="../../works/suprematism-the-day-before/">SUPREMATISM. The day before</a></td><td><a href="../../people/sergey-prokofyev/">Sergey Prokofyev</a>, <a href="../../people/studio-schwitalla/">Studio Schwitalla</a></td><td>Awards</td><td>Best Art &amp; Experiment Film</td></tr></tbody></table></main>
+<main class="rec"><h2>Best of Earth (International Cooperation of Fulldome Festivals)</h2><h3 id="boe-2023">Best of Earth 2023</h3><div class="ed">6 works</div><table class=""><thead><tr><th>work</th><th>credits</th><th>section</th><th>award</th></tr></thead><tbody><tr><td><a href="../../works/bebe-symphonique/">Bébé Symphonique</a></td><td><a href="../../people/nicolas-lemieux/">Nicolas Lemieux</a>, <a href="../../people/isabelle-painchaud/">Isabelle Painchaud</a></td><td>Awards</td><td>Special Jury Selection</td></tr><tr><td><a href="../../works/ginofitas/">Ginófitas</a></td><td></td><td>Awards</td><td>Best Student Film</td></tr><tr><td><a href="../../works/grandmas-house/">Grandmas house</a></td><td></td><td>Awards</td><td>Best Short Film</td></tr><tr><td><a href="../../works/lands-of-the-americas/">Lands of the Americas</a></td><td><a href="../../people/patrick-bosse/">Patrick Bossé</a>, <a href="../../people/pascal-pelletier/">Pascal Pelletier</a></td><td>Awards</td><td>Best Feature Film</td></tr><tr><td><a href="../../works/partita-for-8-voices/">Partita for 8 Voices</a></td><td><a href="../../people/michek-d-t-lam/">Michek D.T Lam</a></td><td>Awards</td><td>Best Art &amp; Experiment Film</td></tr><tr><td><a href="../../works/worlds-of-ice/">Worlds of Ice</a></td><td><a href="../../people/philippe-baylaucq/">Philippe Baylaucq</a>, <a href="../../people/rene-chenier/">René Chénier</a></td><td>Awards</td><td>Best Science &amp; Education Film</td></tr></tbody></table><h3 id="boe-2021">Best of Earth 2021</h3><div class="ed">6 works</div><table class=""><thead><tr><th>work</th><th>credits</th><th>section</th><th>award</th></tr></thead><tbody><tr><td><a href="../../works/a-toothless-grin/">A Toothless Grin</a></td><td><a href="../../people/kristin-jakubek/">Kristin Jakubek</a>, <a href="../../people/bauhaus-university-weimar/">Bauhaus University Weimar</a></td><td>Awards</td><td>Best Student Film</td></tr><tr><td><a href="../../works/ayahuasca-kosmik-journey/">Ayahuasca: Kosmik Journey</a></td><td><a href="../../people/jan-kounen/">Jan Kounen</a>, <a href="../../people/atlas-v/">Atlas V</a>, <a href="../../people/a-bahn/">a_BAHN</a></td><td>Awards</td><td>Special Jury Selection</td></tr><tr><td><a href="../../works/in-the-land-of-the-flabby-schnook/">In the Land of the Flabby Schnook</a></td><td><a href="../../people/francis-gelinas/">Francis Gélinas</a>, <a href="../../people/couleur-tv/">Couleur TV</a></td><td>Awards</td><td>Best Short Film</td></tr><tr><td><a href="../../works/legend-of-the-enchanted-reef/">Kaluoka’hina – The Enchanted Reef</a></td><td><a href="../../people/peter-popp/">Peter Popp</a>, <a href="../../people/softmachine/">Softmachine</a>, <a href="../../people/softmachine-immersive-productions/">Softmachine Immersive Productions</a></td><td>Awards</td><td>Best Feature Film</td></tr><tr><td><a href="../../works/living-worlds/">Living Worlds</a></td><td><a href="../../people/ryan-wyatt/">Ryan Wyatt</a>, <a href="../../people/cheryl-vanderbilt/">Cheryl Vanderbilt</a>, <a href="../../people/california-academy-of-sciences/">California Academy of Sciences</a></td><td>Awards</td><td>Best Science &amp; Education Film</td></tr><tr><td><a href="../../works/suprematism-the-day-before/">SUPREMATISM. The day before</a></td><td><a href="../../people/sergey-prokofyev/">Sergey Prokofyev</a>, <a href="../../people/studio-schwitalla/">Studio Schwitalla</a></td><td>Awards</td><td>Best Art &amp; Experiment Film</td></tr></tbody></table></main>
 </body>
 </html>

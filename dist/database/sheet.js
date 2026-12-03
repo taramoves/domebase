@@ -70,10 +70,6 @@
       },
     };
     const V = VIEWS[view];
-    const M = D.meta;
-    if (M) $("#about").textContent = `Every fulldome work we know of: ${M.works.toLocaleString()} works, ` +
-      `${M.people.toLocaleString()} people and studios, ${M.showings.toLocaleString()} showings at ${M.editions} editions of ` +
-      `${M.festivals} festivals. Search, filter, click a column to sort, click a row to open it. Updated ${M.updated}.`;
 
     // ---- controls
     const box = $("#filters");

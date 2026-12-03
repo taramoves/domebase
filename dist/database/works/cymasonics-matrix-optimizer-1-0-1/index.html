@@ -7,14 +7,30 @@
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <style>
 .rec{max-width:900px;padding:14px 18px 80px}
+/* the database: a bare grid. White everywhere, black and hairline rules, no fills. */
+nav{border-bottom:0;padding:6px 18px 2px;gap:14px}
+nav a,nav button{background:none;border:0;margin:0;padding:0;font-size:12.5px}
+nav a.on,nav button.on{background:none;font-weight:700}
+nav a:hover,nav button:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+th{background:var(--paper);font-weight:700;border-bottom:1px solid var(--line)}
+th:hover{background:var(--paper);text-decoration:underline;text-underline-offset:3px}
+tr.row:hover td{background:var(--paper)}
+tr.row:hover .t a{text-decoration:underline;text-underline-offset:3px}
+.t{font-weight:400}
+input:focus,select:focus{background:var(--paper);outline:1px solid var(--line)}
+button.pill:hover{background:var(--paper);text-decoration:underline}
+.rec{max-width:900px;padding:14px 18px 80px}
 .rec h2{font-size:18px;margin:4px 0 12px}
-.rec h3{font-size:12px;margin:22px 0 0;padding:3px 7px;background:var(--head);border:1px solid var(--line);border-bottom:0}
-.rec table{width:100%}
+.rec h3{font-size:12.5px;font-weight:700;margin:26px 0 6px;padding:0;background:none;border:0}
+.rec table{width:100%;border-top:1px solid var(--line)}
 .rec td,.rec th{cursor:auto}
 .rec th{position:static}
-.rec .kv td:first-child{width:150px;background:var(--head)}
+.rec th:hover{text-decoration:none}
+.rec .kv{border-top:0}
+.rec .kv td:first-child{width:150px;background:none;font-weight:700}
 .rec .desc{max-width:70ch;margin:8px 0 0;font-size:13px;line-height:1.55}
 .rec .src{font-size:11.5px;margin-top:3px}
+.rec .ed{font-size:11.5px;margin:0 0 4px}
 .rec .tags a{margin-right:10px;white-space:nowrap}
 .rec .cols{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
 .rec .cols>div:first-child{flex:1 1 480px;min-width:0}
@@ -23,9 +39,9 @@
 .rec a:hover{text-decoration:underline;text-underline-offset:3px}
 .rec .n{text-align:right;width:1%;white-space:nowrap}
 #filters select{max-width:170px}
-.about{margin:6px 10px 2px;font-size:12.5px;color:var(--dim,#666);max-width:90ch;line-height:1.5}
-td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:cover;display:block;border-radius:2px}
-.ver{font-size:11px;color:var(--dim,#777);margin-left:6px;white-space:nowrap}
+#filters .chk{margin-right:12px}
+td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:cover;display:block}
+.ver{font-size:11px;margin-left:6px;white-space:nowrap}
 
 </style>
 </head>
@@ -34,6 +50,6 @@ td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:co
   <h1><a href="../../../">domebase</a>/<a href="../../">database</a>/<a href="../">works</a>/CymaSonics - MATRIX OPTIMIZER 1.0.1</h1>
   <div class="menu"><span class="on">database</span><a href="../../../library/">library</a><a href="../../../lab/">readings</a><a href="../../../sketch/">lab</a></div>
 </header>
-<main class="rec"><h2>CymaSonics - MATRIX OPTIMIZER 1.0.1</h2><div class="cols"><div><table class="kv"><tbody><tr><td>type</td><td>film</td></tr><tr><td>first shown</td><td>2011</td></tr><tr><td>length</td><td>5 min</td></tr><tr><td>language</td><td>No linguistic content; Not applicable</td></tr><tr><td>production</td><td><a href="../../people/jan-zehn-cymasonics-founder/">Jan Zehn CymaSonics Founder</a>, <a href="../../people/stefan-berke/">Stefan Berke</a>, <a href="../../people/nefer-thari/">Nefer Thari</a></td></tr><tr><td>links</td><td><a class="ext" href="https://fddb.org/shows/cymasonics-matrix-optimizer-1-0-1" rel="noopener">fddb.org/shows/cymasonics-matrix-optimizer-1-0-1</a></td></tr><tr><td>genres</td><td class='tags'><a href="../../?genre=N/A">N/A</a></td></tr></tbody></table></div></div><h3>shown at</h3><table class=""><thead><tr><th>event</th><th>section</th><th>source</th></tr></thead><tbody><tr><td><a href="../../festivals/fulldome-festival-jena/#jena-2011">5th Fulldome Festival Jena</a></td><td>Independent and Professional Works</td><td><span title="Fulldome Festival Jena__2011 jena_fulldomefestival 2011_program_web.txt">Fulldome Festival Jena, p. 10</span></td></tr></tbody></table><h3>more by the same people</h3><table class=""><thead><tr><th>work</th><th>shared credit</th></tr></thead><tbody><tr><td><a href="../blacklight/">Blacklight</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../from-the-jungle-to-the-stars/">From the Jungle to the Stars</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../jazz-from-the-matrix-42/">Jazz from the Matrix #42</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../kali-friedrich/">Kali Friedrich</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../liszt-from-space/">Liszt From Space</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../saveacopyusa/">Saveacopyusa</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../shadertoy/">Shadertoy</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr></tbody></table></main>
+<main class="rec"><h2>CymaSonics - MATRIX OPTIMIZER 1.0.1</h2><div class="cols"><div><table class="kv"><tbody><tr><td>type</td><td>film</td></tr><tr><td>first shown</td><td>2011</td></tr><tr><td>length</td><td>5 min</td></tr><tr><td>language</td><td>No linguistic content; Not applicable</td></tr><tr><td>production</td><td><a href="../../people/jan-zehn-cymasonics-founder/">Jan Zehn CymaSonics Founder</a>, <a href="../../people/stefan-berke/">Stefan Berke</a>, <a href="../../people/nefer-thari/">Nefer Thari</a></td></tr><tr><td>links</td><td><a class="ext" href="https://fddb.org/shows/cymasonics-matrix-optimizer-1-0-1" rel="noopener">fddb.org/shows/cymasonics-matrix-optimizer-1-0-1</a></td></tr></tbody></table></div></div><h3>shown at</h3><table class=""><thead><tr><th>event</th><th>section</th><th>source</th></tr></thead><tbody><tr><td><a href="../../festivals/fulldome-festival-jena/#jena-2011">5th Fulldome Festival Jena</a></td><td>Independent and Professional Works</td><td><span title="Fulldome Festival Jena__2011 jena_fulldomefestival 2011_program_web.txt">Fulldome Festival Jena, p. 10</span></td></tr></tbody></table><h3>more by the same people</h3><table class=""><thead><tr><th>work</th><th>shared credit</th></tr></thead><tbody><tr><td><a href="../blacklight/">Blacklight</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../from-the-jungle-to-the-stars/">From the Jungle to the Stars</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../jazz-from-the-matrix-42/">Jazz from the Matrix #42</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../kali-friedrich/">Kali Friedrich</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../liszt-from-space/">Liszt From Space</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../saveacopyusa/">Saveacopyusa</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr><tr><td><a href="../shadertoy/">Shadertoy</a></td><td><a href="../../people/stefan-berke/">Stefan Berke</a></td></tr></tbody></table></main>
 </body>
 </html>
