@@ -17,11 +17,15 @@
       works: {
         rows: D.works,
         cols: [
-          {h: "title", v: (r) => r.t.toLowerCase(), r: (r) => `<span class="t">${link("works", r.s, r.t)}</span>`},
+          {h: "", v: (r) => (r.i ? 0 : 1), cls: "th",
+           r: (r) => (r.i ? `<img src="${esc(r.i)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "")},
+          {h: "title", v: (r) => r.t.toLowerCase(), r: (r) => `<span class="t">${link("works", r.s, r.t)}</span>` +
+            (r.vl ? `<span class="ver">${esc(r.vl)}</span>` : r.v ? `<span class="ver">${r.v + 1} versions</span>` : "")},
           {h: "credits", v: (r) => (r.p[0] || "~").toLowerCase(), r: (r) => esc(r.p.join(", "))},
           {h: "year", v: (r) => r.y ?? 9999, r: (r) => r.y ?? "", cls: "nw"},
           {h: "type", v: (r) => r.k, r: (r) => esc(r.k)},
           {h: "min", v: (r) => r.m ?? 9999, r: (r) => r.m ?? "", cls: "nw"},
+          {h: "country", v: (r) => (r.c[0] || "~").toLowerCase(), r: (r) => esc(r.c.join(", "))},
           {h: "festivals", v: (r) => -r.f.length, r: (r) => esc(r.f.map(fname).join(", "))},
           {h: "awards", v: (r) => -r.a, r: (r) => r.a || ""},
           {h: "themes", v: (r) => r.th.join(), r: (r) => esc(r.th.join(", "))},
@@ -31,9 +35,11 @@
           {key: "theme", label: "any theme", values: (r) => r.th},
           {key: "tool", label: "any tool", values: (r) => r.to},
           {key: "genre", label: "any genre", values: (r) => r.g},
+          {key: "country", label: "any country", values: (r) => r.c || []},
           {key: "fest", label: "any festival", values: (r) => r.f, name: fname},
         ],
-        checks: [{key: "awarded", label: "awarded", test: (r) => r.a > 0}],
+        checks: [{key: "awarded", label: "awarded", test: (r) => r.a > 0},
+                 {key: "versions", label: "has versions", test: (r) => r.v > 0}],
       },
       people: {
         rows: D.people,
@@ -64,6 +70,10 @@
       },
     };
     const V = VIEWS[view];
+    const M = D.meta;
+    if (M) $("#about").textContent = `Every fulldome work we know of: ${M.works.toLocaleString()} works, ` +
+      `${M.people.toLocaleString()} people and studios, ${M.showings.toLocaleString()} showings at ${M.editions} editions of ` +
+      `${M.festivals} festivals. Search, filter, click a column to sort, click a row to open it. Updated ${M.updated}.`;
 
     // ---- controls
     const box = $("#filters");
