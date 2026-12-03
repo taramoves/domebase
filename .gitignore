@@ -17,3 +17,4 @@ node_modules/
 Thumbs.db
 
 exports/
+build/.database-keep/

@@ -2,8 +2,7 @@
 
     python build/build_site.py                  # rebuild the database page and dist/
     python build/build_site.py --skip-db        # dist/ only, reusing the page already built
-    python build/build_site.py --prose-length 0     # no quoted programme prose at all
-    python build/build_site.py --full-prose     # keep every quoted word (not for publishing)
+    python build/build_site.py --fresh          # snapshot Supabase first, then build
 
 Layout this script maintains:
 
@@ -29,7 +28,6 @@ LIB = ROOT / "work" / "library"                            # the library section
 SHEET = SRC / "assets" / "css" / "site.css"                # the one stylesheet
 DIST = ROOT / "dist"                                       # deploy this
 BINARY = {".woff", ".woff2", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".sqlite", ".xlsx"}
-PAGE = DIST / "database" / "index.html"                    # generated, deployed
 GENERATED = ("database", "library")   # sections whose page this build writes into dist/;
                                       # their sources stay in src/, and they are not copied in
 
@@ -44,20 +42,20 @@ def sh(cmd, cwd):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-db", action="store_true", help="do not rebuild the database page")
-    ap.add_argument("--prose-length", default="280",
-                    help="characters of quoted programme prose to keep (default 280, 0 = none)")
-    ap.add_argument("--full-prose", action="store_true", help="keep all quoted prose")
-    ap.add_argument("--no-posters", action="store_true", help="drop the hotlinked poster images")
+    ap.add_argument("--fresh", action="store_true",
+                    help="snapshot Supabase into work/db/data/ before building the database pages")
     a = ap.parse_args()
 
-    # one stylesheet: the pipeline inlines the site sheet, so restyling the site restyles the page
-    shutil.copy(SHEET, DB / "build" / "browser_style.css")
-    print(f"stylesheet -> {DB / 'build' / 'browser_style.css'}")
-
-    keep = PAGE.read_bytes() if (a.skip_db and PAGE.exists()) else None
+    stash = ROOT / "build" / ".database-keep"
+    if a.skip_db:
+        if not (DIST / "database" / "index.html").exists():
+            sys.exit("--skip-db but there is no dist/database/ to keep")
+        if stash.exists():
+            shutil.rmtree(stash)
+        shutil.copytree(DIST / "database", stash)
     if DIST.exists():
         shutil.rmtree(DIST)
-    (DIST / "database").mkdir(parents=True)
+    DIST.mkdir(parents=True)
 
     # the library section: the shelf page, written into dist/library/ by its own pipeline.
     # build_shelf.py is also the library's check — it exits non-zero on a tag that is not
@@ -69,18 +67,15 @@ def main():
     sh([sys.executable, LIB / "build" / "build_map.py"], ROOT)
 
     if a.skip_db:
-        if keep is None:
-            sys.exit("--skip-db but there is no dist/database/index.html to keep")
-        PAGE.write_bytes(keep)
-        print(f"kept {PAGE.relative_to(ROOT)}")
+        shutil.copytree(stash, DIST / "database")
+        shutil.rmtree(stash)
+        print("kept dist/database/")
     else:
-        sh([sys.executable, DB / "build" / "make_browser.py"], DB)
-        cmd = [sys.executable, DB / "build" / "make_publish.py",
-               "--favicon", "", "--out", PAGE]
-        if not a.full_prose:
-            cmd += ["--prose-length", a.prose_length]
-        if a.no_posters:
-            cmd += ["--no-posters"]
+        # the catalogue: one page per work, person and festival, plus the searchable sheets,
+        # written from work/db/data/ (the snapshot of Supabase). --fresh takes a new snapshot first.
+        cmd = [sys.executable, DB / "site" / "build_pages.py", "--out", DIST / "database"]
+        if a.fresh:
+            cmd.append("--fresh")
         sh(cmd, DB)
 
     # the hand-written pages: every section folder in src/ is copied in as-is, except the
@@ -110,10 +105,9 @@ def main():
         return 1
     raw = sum(f.stat().st_size for f in files)
     print(f"\ndist/ {raw / 1048576:.2f} MB in {len(files)} files")
-    if PAGE.exists():
-        b = PAGE.read_bytes()
-        print(f"  the database page: {len(b)/1048576:.2f} MB raw · "
-              f"{len(gzip.compress(b, 9))/1048576:.2f} MB gzipped over the wire")
+    dbfiles = [f for f in (DIST / "database").rglob("*") if f.is_file()]
+    print(f"  the database: {sum(f.name == 'index.html' for f in dbfiles)} pages, "
+          f"{sum(f.stat().st_size for f in dbfiles)/1048576:.2f} MB")
     for name, label in (("index.html", "the library page: "), ("map.html", "the library map:  ")):
         lp = DIST / "library" / name
         if lp.exists():
