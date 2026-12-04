@@ -13,6 +13,9 @@
   fetch(up + "data/index.json").then((r) => r.json()).then((D) => {
     const fname = (id) => D.fest_names[id] || id;
     const link = (sec, slug, text) => `<a class="link" href="${up}${sec}/${esc(slug)}/">${esc(text)}</a>`;
+    const yearL = (y) => (y ? link("years", y, y) : "");
+    const countryL = (cs) => cs.map((c) => (D.country_slugs[c] ? link("countries", D.country_slugs[c], c) : esc(c))).join(", ");
+    const festL = (fs) => fs.map((f) => (D.fest_slugs[f] ? link("festivals", D.fest_slugs[f], fname(f)) : esc(fname(f)))).join(", ");
     const VIEWS = {
       works: {
         rows: D.works,
@@ -21,12 +24,12 @@
            r: (r) => (r.i ? `<img src="${esc(r.i)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "")},
           {h: "title", v: (r) => r.t.toLowerCase(), r: (r) => `<span class="t">${link("works", r.s, r.t)}</span>` +
             (r.vl ? `<span class="ver">${esc(r.vl)}</span>` : r.v ? `<span class="ver">${r.v + 1} versions</span>` : "")},
-          {h: "credits", v: (r) => (r.p[0] || "~").toLowerCase(), r: (r) => esc(r.p.join(", "))},
-          {h: "year", v: (r) => r.y ?? 9999, r: (r) => r.y ?? "", cls: "nw"},
+          {h: "credits", v: (r) => (r.p[0] || "~").toLowerCase(), r: (r) => r.p.map((n, i) => link("people", r.ps[i], n)).join(", ")},
+          {h: "year", v: (r) => r.y ?? 9999, r: (r) => yearL(r.y), cls: "nw"},
           {h: "type", v: (r) => r.k, r: (r) => esc(r.k)},
           {h: "min", v: (r) => r.m ?? 9999, r: (r) => r.m ?? "", cls: "nw"},
-          {h: "country", v: (r) => (r.c[0] || "~").toLowerCase(), r: (r) => esc(r.c.join(", "))},
-          {h: "festivals", v: (r) => -r.f.length, r: (r) => esc(r.f.map(fname).join(", "))},
+          {h: "country", v: (r) => (r.c[0] || "~").toLowerCase(), r: (r) => countryL(r.c)},
+          {h: "festivals", v: (r) => -r.f.length, r: (r) => festL(r.f)},
           {h: "awards", v: (r) => -r.a, r: (r) => r.a || ""},
           {h: "themes", v: (r) => r.th.join(), r: (r) => esc(r.th.join(", "))},
         ],
@@ -46,9 +49,9 @@
         cols: [
           {h: "name", v: (r) => r.n.toLowerCase(), r: (r) => `<span class="t">${link("people", r.s, r.n)}</span>`},
           {h: "kind", v: (r) => r.k, r: (r) => esc(r.k)},
-          {h: "country", v: (r) => r.c, r: (r) => esc(r.c)},
+          {h: "country", v: (r) => (r.c[0] || "~").toLowerCase(), r: (r) => countryL(r.c)},
           {h: "works", v: (r) => -r.w, r: (r) => r.w},
-          {h: "festivals", v: (r) => -r.f.length, r: (r) => esc(r.f.map(fname).join(", "))},
+          {h: "festivals", v: (r) => -r.f.length, r: (r) => festL(r.f)},
         ],
         filters: [
           {key: "kind", label: "any kind", values: (r) => [r.k]},
@@ -61,9 +64,31 @@
         cols: [
           {h: "festival", v: (r) => r.n.toLowerCase(), r: (r) => `<span class="t">${link("festivals", r.s, r.n)}</span>`},
           {h: "city", v: (r) => r.c, r: (r) => esc(r.c)},
-          {h: "years", v: (r) => r.y0 ?? 9999, r: (r) => (r.y0 ? (r.y0 === r.y1 ? r.y0 : `${r.y0}–${r.y1}`) : "")},
+          {h: "years", v: (r) => r.y0 ?? 9999, r: (r) => (r.y0 ? (r.y0 === r.y1 ? yearL(r.y0) : `${yearL(r.y0)}–${yearL(r.y1)}`) : "")},
           {h: "editions", v: (r) => -r.e, r: (r) => r.e},
           {h: "works", v: (r) => -r.w, r: (r) => r.w},
+        ],
+        filters: [],
+        checks: [],
+      },
+      years: {
+        rows: D.years,
+        cols: [
+          {h: "year", v: (r) => r.y, r: (r) => `<span class="t">${yearL(r.y)}</span>`},
+          {h: "works", v: (r) => -r.w, r: (r) => r.w || ""},
+          {h: "festival editions", v: (r) => -r.e, r: (r) => r.e || ""},
+          {h: "festivals", v: (r) => -r.f.length, r: (r) => festL(r.f)},
+        ],
+        filters: [],
+        checks: [],
+      },
+      countries: {
+        rows: D.countries,
+        cols: [
+          {h: "country", v: (r) => r.n.toLowerCase(), r: (r) => `<span class="t">${link("countries", r.s, r.n)}</span>`},
+          {h: "works made", v: (r) => -r.w, r: (r) => r.w || ""},
+          {h: "people and studios", v: (r) => -r.p, r: (r) => r.p || ""},
+          {h: "festival editions", v: (r) => -r.e, r: (r) => r.e || ""},
         ],
         filters: [],
         checks: [],

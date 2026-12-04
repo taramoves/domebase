@@ -21,6 +21,7 @@ input:focus,select:focus{background:var(--paper);outline:1px solid var(--line)}
 button.pill:hover{background:var(--paper);text-decoration:underline}
 .rec{max-width:900px;padding:14px 18px 80px}
 .rec h2{font-size:18px;margin:4px 0 12px}
+.rec a.back{display:inline-block;margin:0 0 8px;font-size:12.5px}
 .rec h3{font-size:12.5px;font-weight:700;margin:26px 0 6px;padding:0;background:none;border:0}
 .rec table{width:100%;border-top:1px solid var(--line)}
 .rec td,.rec th{cursor:auto}
@@ -48,8 +49,8 @@ td.th{width:38px;padding:2px 4px} td.th img{width:34px;height:34px;object-fit:co
 <body>
 <header>
   <h1><a href="../../../">domebase</a>/<a href="../../">database</a>/<a href="../">people</a>/Perci Chen</h1>
-  <div class="menu"><span class="on">database</span><a href="../../../library/">library</a><a href="../../../lab/">readings</a><a href="../../../sketch/">lab</a></div>
+  <div class="menu"><a class="on" href="../../../database/">database</a><a href="../../../library/">library</a><a href="../../../lab/">readings</a><a href="../../../sketch/">lab</a></div>
 </header>
-<main class="rec"><h2>Perci Chen</h2><table class="kv"><tbody><tr><td>kind</td><td>person</td></tr></tbody></table><h3>works</h3><table class=""><thead><tr><th>work</th><th>year</th><th>credit</th><th>shown at</th></tr></thead><tbody><tr><td><a href="../../works/eggquinox/">Eggquinox</a></td><td>2018</td><td>director</td><td>Fulldome Festival Jena</td></tr></tbody></table><h3>worked with</h3><table class=""><thead><tr><th>name</th><th>works together</th></tr></thead><tbody><tr><td><a href="../ai-nhu-vo/">Ai-Nhu Vo</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../cam-tu-nguyen/">Cam Tu Nguyen</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../fabian-kuonen/">Fabian Kuonen</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../fynn-konig/">Fynn König</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../melina-stephan/">Melina Stephan</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../benjamin-vogel/">Benjamin Vogel</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../university-of-applied-sciences/">University of Applied Sciences</a></td><td><span class="n">1</span></td></tr></tbody></table></main>
+<main class="rec"><a class="back" href="../../" onclick="if(document.referrer.indexOf(location.origin)===0){history.back();return false}">← back</a><h2>Perci Chen</h2><table class="kv"><tbody><tr><td>kind</td><td>person</td></tr></tbody></table><h3>works</h3><table class=""><thead><tr><th>work</th><th>year</th><th>credit</th><th>shown at</th></tr></thead><tbody><tr><td><a href="../../works/eggquinox/">Eggquinox</a></td><td><a href="../../years/2018/">2018</a></td><td>director</td><td><a href="../../festivals/fulldome-festival-jena/">Fulldome Festival Jena</a></td></tr></tbody></table><h3>worked with</h3><table class=""><thead><tr><th>name</th><th>works together</th></tr></thead><tbody><tr><td><a href="../ai-nhu-vo/">Ai-Nhu Vo</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../cam-tu-nguyen/">Cam Tu Nguyen</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../fabian-kuonen/">Fabian Kuonen</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../fynn-konig/">Fynn König</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../melina-stephan/">Melina Stephan</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../benjamin-vogel/">Benjamin Vogel</a></td><td><span class="n">1</span></td></tr><tr><td><a href="../university-of-applied-sciences/">University of Applied Sciences</a></td><td><span class="n">1</span></td></tr></tbody></table></main>
 </body>
 </html>

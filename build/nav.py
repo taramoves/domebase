@@ -59,8 +59,8 @@ def header(trail, depth, linked):
     for s in SECTIONS:
         if s not in linked:
             menu.append(f"<span>{shown(s)}</span>")   # a section with no page yet
-        elif s == current:
-            menu.append(f'<span class="on">{shown(s)}</span>')
+        elif s == current:                            # bold, and still a way back to its front page
+            menu.append(f'<a class="on" href="{up}{s}/">{shown(s)}</a>')
         else:
             menu.append(f'<a href="{up}{s}/">{shown(s)}</a>')
     return ("<header>\n"
