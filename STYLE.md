@@ -27,8 +27,9 @@ Set by the user, 30 Sep 2026. Applies to every page in this project.
   `SHOW_COFFEE` is off for now, with the markup and the sheet's `.bmc` rules kept for the day it
   comes back.
 - **The menu is `build/nav.py`'s `SECTIONS`**, and a section shows as a link only once its page
-  exists. Today: database, library, lab, sketch. The learn page sits in the lab; archive carries
-  no page, so the menu leaves it out until it does. **The lab holds tools and research; the
+  exists. Today: database and sketch (shown as lab). Library and the lab folder (readings) are
+  hidden from the menu, their pages still built and still at their URLs. The learn page sits in the
+  lab; archive carries no page, so the menu leaves it out until it does. **The lab holds tools and research; the
   sketch holds experiments — work that could go on a dome.**
 
 - **A page that hides the navigation carries no marker** and keeps its own corner: the fullscreen

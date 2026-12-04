@@ -24,8 +24,9 @@ from pathlib import Path
 # do not move: the texts live in lab/ and are called readings; the tools and the experiments live in
 # sketch/ and are called lab. A section shows as a link only when dist/<section>/index.html exists;
 # with no page it stays a name. Archive has no page yet, so it is not in the list — add archive back
-# the day it has an index.
-SECTIONS = ("database", "library", "lab", "sketch")
+# the day it has an index. Library and readings are hidden from the menu: their folders still build
+# and their pages still answer at their URLs; put them back here to show them again.
+SECTIONS = ("database", "sketch")
 LABELS = {"lab": "readings", "sketch": "lab"}
 COFFEE = "https://buymeacoffee.com/taramoves"
 # The coffee link is hidden for now: the URL, the markup and the sheet's `.bmc` rules all stay, so
