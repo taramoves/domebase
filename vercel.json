@@ -1,7 +1,9 @@
 {
   "redirects": [
     { "source": "/lab/dome-diagram", "destination": "/lab/floorplan/", "permanent": true },
-    { "source": "/lab/dome-diagram/(.*)", "destination": "/lab/floorplan/", "permanent": true }
+    { "source": "/lab/dome-diagram/(.*)", "destination": "/lab/floorplan/", "permanent": true },
+    { "source": "/sketch/bach", "destination": "/sketch/jamdome/", "permanent": false },
+    { "source": "/sketch/bach/(.*)", "destination": "/sketch/jamdome/", "permanent": false }
   ],
   "outputDirectory": "dist",
   "buildCommand": null,
