@@ -24,7 +24,8 @@ src/                    what the site is — hand-written pages and assets, noth
   sketch/looper.js      the looper engine: grid builders, sketch, control panel
   sketch/avloopers/     the av loopers: one page, the player (concentric, pinball, azimuth) a menu
   sketch/bucket/        the multipole field lab, called bucket
-  sketch/communitycentre/  the pool and the basketball court, one page, the scene a menu
+  sketch/communitycentre/  one corner and a scene menu over three scene pages: pool.html,
+                        court.html (the domemaster court) and library.html (built on the court's engine)
   sketch/jam/           the shared jam session, the dome first
   sketch/pitch/         the domemaster pitch (hidden from the index; the URL still answers)
   sketch/production/    surface & space, the fulldome lecture (the URL stays production/)

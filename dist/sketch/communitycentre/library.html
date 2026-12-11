@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>community centre · library</title>
+<meta name="description" content="A library for the dome: a round reading room of bookcases, books, reading tables with green lamps and loose pages, rendered by cube cameras into a domemaster fisheye. Books can sit on their shelves or float, orbit, flock, spin in a tornado or pile into towers; pages drift down from the top of the dome.">
+<style>
+/* VOICE: instrument, not page. IDEA: a planetarium's domemaster preview monitor.
+   PICTURE: the fisheye disc itself, full screen. COLOUR: user-chosen; chrome stays near-black.
+   TYPE: system UI, small. LAYOUT: canvas full-bleed, control panel right, hint bottom-left. */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#07080c;color:#e8eaf0;font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body.checker{background-color:#2a2c33;background-image:linear-gradient(45deg,#3a3d46 25%,transparent 25%,transparent 75%,#3a3d46 75%),linear-gradient(45deg,#3a3d46 25%,transparent 25%,transparent 75%,#3a3d46 75%);background-size:24px 24px;background-position:0 0,12px 12px}
+canvas#c{position:fixed;left:0;top:0;display:block;touch-action:none;cursor:grab}
+canvas#c:active{cursor:grabbing}
+#hint{position:fixed;left:12px;bottom:12px;max-width:min(560px,calc(100vw - 24px));padding:8px 11px;border-radius:8px;background:rgba(8,9,14,.72);color:#c9ccd6;backdrop-filter:blur(6px);pointer-events:none}
+#hint b{color:#fff;font-weight:600}
+#toast{position:fixed;left:12px;top:12px;max-width:min(520px,calc(100vw - 24px));padding:7px 11px;border-radius:8px;background:rgba(8,9,14,.72);color:#fff;font-size:13px;pointer-events:none;opacity:0;transition:opacity .6s}
+#toast.on{opacity:1}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:#9aa0ad;font-size:15px;pointer-events:none}
+#shot{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.78);z-index:20}
+#shot[hidden]{display:none}
+#shot .box{display:grid;gap:10px;justify-items:center;padding:16px;max-width:96vw}
+#shot img{max-width:min(82vmin,1000px);max-height:78vh;border-radius:6px;background:repeating-conic-gradient(#333 0 25%,#555 0 50%) 0 0/20px 20px}
+#shot button{font:inherit;font-size:15px;min-height:44px;padding:0 22px;border-radius:8px;border:1px solid #555;background:#1b1d25;color:#fff;cursor:pointer}
+.lil-gui.root{--width:300px;max-height:100vh;overflow:auto}
+@media(max-width:600px){.lil-gui.root{--width:220px}#hint{font-size:12px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+"lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.20.0/dist/lil-gui.esm.min.js"}}
+</script>
+</head>
+<body class="checker">
+<div id="load">Opening the library…</div>
+<canvas id="c"></canvas>
+<div id="toast"></div>
+<div id="hint"><b>Drag</b> rotate scene · <b>Shift / right-drag</b> aim the dome · <b>Ctrl / middle-drag</b> slide camera · <b>WASD</b> fly, <b>Q/E</b> down/up · <b>Wheel</b> push along view · <b>Alt + wheel</b> field of view · <b>R</b> new composition · <b>Space</b> pause · <b>H</b> hide panel</div>
+<div id="shot" hidden><div class="box"><img id="shotImg" alt="Exported domemaster frame"><div>Right-click or long-press the image and choose “Save image”.</div><button id="shotClose" type="button">Close</button></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import GUI from 'lil-gui';
+{
+const D2R = Math.PI / 180;
+const FR = 13;                                    // the reading room's round floor, radius (m)
+const T = 0.04;                                   // plank thickness
+const UP = new THREE.Vector3(0, 1, 0);
+
+/* ---------------- parameters ---------------- */
+const P = {
+  view: 'Domemaster', fov: 180, mirror: false,
+  outside: '#000000', outsideAlpha: 1, feather: 0,
+  bg: '#07080c', bgAlpha: 1, checker: true,
+  camX: 0, camY: 1.6, camZ: 0, tilt: 0, yaw: 0,
+  cams: '6 cameras', faceSize: 1024, exposure: 1.15, tone: true, shadows: true, env: 0.35,
+  sceneYaw: 0, scenePitch: 0, autoSpin: 2, speed: 1, paused: false, transition: 2.4,
+  floorMode: 'Floor', stain: 'Walnut', plankWidth: 0.2, plankGap: 0.04, variation: 0.3, waveAmp: 0.5,
+  caseMode: 'Rotunda', caseCount: 16, caseColor: '#6a4428',
+  bookMode: 'Shelved', bookPalette: 'Classic',
+  tableMode: 'Rows', lampGlow: 1.6,
+  pageMode: 'Drift', pageCount: 260,
+  exportSize: 2048,
+  showFloor: true, showCases: true, showBooks: true, showTables: true, showPages: true,
+  camMotion: 'Static', camSpeed: 1, orbitRadius: 6, camGlide: 1.2, flySpeed: 5,
+};
+const LW = { floor: 1, cases: 1, books: 1, tables: 1, pages: 1 };   // smoothed layer weights
+const CS = { pos: new THREE.Vector3(P.camX, P.camY, P.camZ), tilt: P.tilt, yaw: P.yaw, fov: P.fov };   // smoothed camera
+
+/* ---------------- helpers ---------------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const wall = () => performance.now() / 1000;
+const waveY = (x, z, t, A) => { const r = Math.hypot(x, z); return A * (0.6 * Math.sin(0.55 * r - 1.6 * t) + 0.4 * Math.sin(0.3 * x + 0.45 * z + 1.1 * t)); };
+function randAxis(r) { const v = new THREE.Vector3(r() - .5, r() - .5, r() - .5); return v.lengthSq() < 1e-4 ? v.set(0, 1, 0) : v.normalize(); }
+function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+
+/* animator: snapshot + eased blend to per-frame targets */
+class Anim {
+  constructor(n) {
+    this.n = n; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 4); this.s = new Float32Array(n);
+    this.sp = new Float32Array(n * 3); this.sq = new Float32Array(n * 4); this.ss = new Float32Array(n);
+    this.init = new Uint8Array(n); this.t0 = -1e9;
+  }
+  snap() { this.sp.set(this.p); this.sq.set(this.q); this.ss.set(this.s); this.t0 = wall(); }
+  u() { const x = clamp((wall() - this.t0) / Math.max(0.01, P.transition), 0, 1); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+  set(i, u, tp, tq, ts) {
+    const i3 = i * 3, i4 = i * 4;
+    if (!this.init[i]) { tp.toArray(this.sp, i3); tq.toArray(this.sq, i4); this.ss[i] = ts; this.init[i] = 1; }
+    for (let k = 0; k < 3; k++) this.p[i3 + k] = this.sp[i3 + k] + (tp.getComponent(k) - this.sp[i3 + k]) * u;
+    _qa.fromArray(this.sq, i4).slerp(tq, u).toArray(this.q, i4);
+    this.s[i] = this.ss[i] + (ts - this.ss[i]) * u;
+  }
+  apply(i, obj) { obj.position.fromArray(this.p, i * 3); obj.quaternion.fromArray(this.q, i * 4); obj.scale.setScalar(this.s[i]); }
+}
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler();
+const tp = new THREE.Vector3(), tq = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
+
+/* ---------------- renderer & scenes ---------------- */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = P.env;
+
+const world = new THREE.Group(); scene.add(world);
+const rig = new THREE.Group(); scene.add(rig);
+
+const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x3a2a1a, 0.8);
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.4);
+sun.position.set(6, 26, 9); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+world.add(hemi, sun, sun.target);
+
+/* ---------------- cube cameras ---------------- */
+let cubeRT = null, cubeCam = null;
+function setFace(n) {
+  n = Math.min(n, renderer.capabilities.maxCubemapSize);
+  if (cubeRT) cubeRT.dispose();
+  if (cubeCam) rig.remove(cubeCam);
+  cubeRT = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  cubeCam = new THREE.CubeCamera(0.05, 800, cubeRT);
+  cubeCam.coordinateSystem = renderer.coordinateSystem; cubeCam.updateCoordinateSystem();
+  rig.add(cubeCam);
+  if (post) post.material.uniforms.tCube.value = cubeRT.texture;
+}
+
+/* ---------------- fisheye / cross / equirect post shader ---------------- */
+const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: {
+    tCube: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uMode: { value: 0 }, uFov: { value: Math.PI },
+    uMirror: { value: 1 }, uOut: { value: new THREE.Vector4(0, 0, 0, 1) }, uBg: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uFeather: { value: 0 }, uExp: { value: 1 }, uTone: { value: 1 }, uPremult: { value: 1 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+  fragmentShader: `
+    precision highp float;
+    uniform samplerCube tCube; uniform vec2 uRes; uniform int uMode; uniform float uFov, uMirror, uFeather, uExp, uTone, uPremult;
+    uniform vec4 uOut, uBg; varying vec2 vUv;
+    vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.); }
+    vec3 srgb(vec3 c){ c = clamp(c,0.,1.); return mix(c*12.92, 1.055*pow(c, vec3(1./2.4))-0.055, step(0.0031308,c)); }
+    void main(){
+      vec2 px = vUv*uRes; float inside = 0.; vec3 dir = vec3(0,1,0);
+      if(uMode==0){
+        float s = min(uRes.x,uRes.y);
+        vec2 p = (px-0.5*uRes)/(0.5*s); p.x *= uMirror;
+        float r = length(p);
+        float aa = max(fwidth(r)*1.2, uFeather);
+        inside = 1. - smoothstep(1.-aa, 1., r);
+        float th = r*uFov*0.5; vec2 a = r>1e-6 ? p/r : vec2(0.);
+        dir = vec3(-sin(th)*a.x, cos(th), -sin(th)*a.y);
+      } else if(uMode==1){
+        float cell = floor(min(uRes.x/4., uRes.y/3.));
+        vec2 q = (px-(0.5*uRes-vec2(2.,1.5)*cell))/cell; vec2 ci = floor(q); vec2 f = fract(q)*2.-1.;
+        vec3 F = vec3(0,0,-1), U = vec3(0,1,0);
+        if(ci.y==1. && ci.x>=0. && ci.x<=3.){ inside=1.;
+          F = ci.x==0. ? vec3(-1,0,0) : ci.x==1. ? vec3(0,0,-1) : ci.x==2. ? vec3(1,0,0) : vec3(0,0,1);
+        } else if(ci.x==1. && ci.y==2.){ inside=1.; F=vec3(0,1,0); U=vec3(0,0,1); }
+        else if(ci.x==1. && ci.y==0.){ inside=1.; F=vec3(0,-1,0); U=vec3(0,0,-1); }
+        dir = F + f.x*cross(F,U) + f.y*U;
+      } else {
+        float s = min(uRes.x*0.5, uRes.y);
+        vec2 q = (px-(0.5*uRes-vec2(s,0.5*s)))/vec2(2.*s,s);
+        inside = step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
+        float lon=(q.x-0.5)*6.2831853, lat=(q.y-0.5)*3.1415927;
+        dir = vec3(sin(lon)*cos(lat), sin(lat), -cos(lon)*cos(lat));
+      }
+      vec4 c = textureCube(tCube, normalize(dir));
+      float a = clamp(c.a,0.,1.);
+      vec3 sc = a>1e-4 ? c.rgb/a*uExp : vec3(0.);
+      sc = srgb(uTone>0.5 ? aces(sc) : sc);
+      float ao = a + uBg.a*(1.-a);
+      vec3 col = ao>1e-4 ? (sc*a + uBg.rgb*uBg.a*(1.-a))/ao : vec3(0.);
+      vec4 res = mix(uOut, vec4(col,ao), inside);
+      gl_FragColor = uPremult>0.5 ? vec4(res.rgb*res.a, res.a) : res;
+    }`,
+  depthTest: false, depthWrite: false,
+}));
+const postScene = new THREE.Scene(); postScene.add(post);
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+setFace(P.faceSize);
+
+
+/* ---------------- textures ---------------- */
+/* ---------------- textures ---------------- */
+function woodTexture() {
+  const w = 1024, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data, r = rng(3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w, v = y / h;
+    const warp = Math.sin(u * 6.28 * 2 + Math.sin(v * 3.1) * 1.5) * 0.35 + Math.sin(u * 6.28 * 7 + v * 2) * 0.06;
+    const ring = Math.sin((v * 3 + warp) * Math.PI * 2);
+    const fine = Math.sin((v * 34 + warp * 4 + Math.sin(u * 40) * 0.15) * Math.PI);
+    const val = 0.8 + 0.07 * ring + 0.035 * fine + (r() - 0.5) * 0.05;
+    const i = (y * w + x) * 4; d[i] = val * 255; d[i + 1] = val * 246; d[i + 2] = val * 234; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
+/* ---------------- floor planks (round, the room's own floor) ---------------- */
+const STAINS = { Walnut: '#7b4a2b', Oak: '#c08a55', Maple: '#ebbd86', Ebony: '#2e2622', Whitewash: '#efe7dc', Spectrum: null };
+const plankMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.45, metalness: 0 });
+plankMat.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+  #ifdef USE_MAP
+    vMapUv = vec2(vMapUv.x*0.55 + fract(float(gl_InstanceID)*0.3713), vMapUv.y*0.4 + fract(float(gl_InstanceID)*0.6180));
+  #endif`);
+};
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+let planks = null;
+function buildPlanks() {
+  if (planks) { world.remove(planks.mesh); planks.mesh.dispose(); }
+  const w = P.plankWidth, rows = Math.ceil(2 * FR / w), r = rng(7), items = [];
+  for (let row = 0; row < rows; row++) {
+    const z = -FR + (row + 0.5) * w, hx = Math.sqrt(Math.max(0, FR * FR - z * z));
+    let x = -hx - r() * 1.6;
+    while (x < hx) {
+      const len = 0.7 + r() * 1.2, x0 = Math.max(x, -hx), x1 = Math.min(x + len, hx);
+      if (x1 - x0 > 0.15) {
+        const it = { x: (x0 + x1) / 2, z, len: x1 - x0, row, a: r(), b: r(), c: r(), d: r(), v: r() };
+        it.axis = randAxis(r);
+        const th = r() * Math.PI * 2, ph = (0.12 + r() * 0.62) * Math.PI, rad = 6 + it.a * 14;
+        it.home = new THREE.Vector3(Math.cos(th) * Math.sin(ph) * rad, 4 + Math.cos(ph) * rad * 0.7, Math.sin(th) * Math.sin(ph) * rad);
+        items.push(it);
+      }
+      x += len;
+    }
+  }
+  const mesh = new THREE.InstancedMesh(boxGeo, plankMat, items.length);
+  mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  planks = { mesh, items, anim: new Anim(items.length) };
+  colorPlanks(); world.add(mesh);
+}
+function colorPlanks() {
+  const c = new THREE.Color(), base = new THREE.Color(STAINS[P.stain] || '#ffffff');
+  planks.items.forEach((it, i) => {
+    if (P.stain === 'Spectrum') c.setHSL(((Math.atan2(it.z, it.x) / 6.283 + 0.5) + it.row * 0.002) % 1, 0.6, 0.5);
+    else c.copy(base);
+    c.multiplyScalar(1 + (it.v - 0.5) * 2 * P.variation);
+    planks.mesh.setColorAt(i, c);
+  });
+  planks.mesh.instanceColor.needsUpdate = true;
+}
+function updatePlanks(t) {
+  const { mesh, items, anim } = planks, u = anim.u(), A = P.waveAmp;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    switch (P.floorMode) {
+      case 'Wave': {
+        const y = waveY(it.x, it.z, t, A), e = 0.06;
+        const gx = (waveY(it.x + e, it.z, t, A) - waveY(it.x - e, it.z, t, A)) / (2 * e);
+        const gz = (waveY(it.x, it.z + e, t, A) - waveY(it.x, it.z - e, t, A)) / (2 * e);
+        tp.set(it.x, y - T / 2, it.z); tq.setFromUnitVectors(UP, _v.set(-gx, 1, -gz).normalize()); break; }
+      case 'Ripple': {   // rings of boards lifting outward from the centre, like a page turning
+        const rr = Math.hypot(it.x, it.z), y = Math.max(0, Math.sin(rr * 0.6 - t * 1.4)) * A * 1.2;
+        tp.set(it.x, y - T / 2, it.z); tq.setFromAxisAngle(_v.set(-it.z, 0, it.x).normalize(), -y * 0.25); break; }
+      case 'Scatter': tp.copy(it.home); tp.y += 0.5 * Math.sin(t * 0.5 + it.c * 6.28); tq.setFromAxisAngle(it.axis, t * (0.15 + it.d * 0.5) + it.a * 6.28); break;
+      case 'Vortex': {
+        const h = it.a * 15, R = 1.2 + h * 0.5 + it.b * 1.6, ang = Math.atan2(it.z, it.x) + t * (2.2 / (1 + R * 0.25));
+        tp.set(R * Math.cos(ang), h + 0.3, R * Math.sin(ang)); tq.setFromEuler(_e.set(0.35 * Math.sin(t + it.c * 6), -(ang + Math.PI / 2), 0, 'YXZ')); break; }
+      default: tp.set(it.x, -T / 2, it.z); tq.identity();
+    }
+    anim.set(i, u, tp, tq, 1);
+    const s = anim.s[i] * LW.floor;
+    _m.compose(_v.fromArray(anim.p, i * 3), _qb.fromArray(anim.q, i * 4), _s.set((it.len - 0.012) * s, T * Math.max(s, 0.001), P.plankWidth * (1 - P.plankGap) * s));
+    mesh.setMatrixAt(i, _m);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.visible = LW.floor > 0.002;
+}
+// the rug under the reading tables
+function rugTexture() {
+  const n = 1024, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), m = n / 2;
+  const rings = [['#5a1a1c', 1], ['#c9a44c', 0.95], ['#1d2a4a', 0.93], ['#5a1a1c', 0.8], ['#c9a44c', 0.78], ['#6e2326', 0.76], ['#1d2a4a', 0.4], ['#c9a44c', 0.38], ['#5a1a1c', 0.36], ['#c9a44c', 0.12], ['#1d2a4a', 0.1]];
+  for (const [col, k] of rings) { g.fillStyle = col; g.beginPath(); g.arc(m, m, m * k, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = '#c9a44c'; g.lineWidth = 3;
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g.beginPath(); g.moveTo(m + Math.cos(a) * m * 0.42, m + Math.sin(a) * m * 0.42); g.lineTo(m + Math.cos(a) * m * 0.74, m + Math.sin(a) * m * 0.74); g.stroke(); }
+  for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; g.fillStyle = i % 2 ? '#c9a44c' : '#e8d9b0'; g.beginPath(); g.arc(m + Math.cos(a) * m * 0.865, m + Math.sin(a) * m * 0.865, m * 0.025, 0, Math.PI * 2); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const rug = new THREE.Mesh(new THREE.CircleGeometry(4.6, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 0.95 }));
+rug.position.y = 0.006; rug.receiveShadow = true; world.add(rug);
+let rugW = 1;
+
+/* ---------------- bookcases ---------------- */
+const CW = 2.4, CH = 3.0, CD = 0.4, NS = 5, SH = 0.56, SB = 0.12;
+const caseMat = new THREE.MeshStandardMaterial({ color: P.caseColor, map: woodTexture(), roughness: 0.6 });
+const MAXC = 16, cases = [], cr = rng(41);
+function makeCase() {
+  const outer = new THREE.Group();
+  const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(boxGeo, caseMat); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; outer.add(m); };
+  box(0.05, CH, CD, -CW / 2 + 0.025, CH / 2, 0); box(0.05, CH, CD, CW / 2 - 0.025, CH / 2, 0);
+  box(CW + 0.06, 0.07, CD + 0.05, 0, CH - 0.035, 0.02); box(CW, 0.1, CD, 0, 0.05, 0);
+  for (let s = 1; s <= NS; s++) box(CW - 0.1, 0.025, CD - 0.03, 0, SB + s * SH - 0.0125, -0.01);
+  box(CW - 0.1, CH - 0.1, 0.02, 0, CH / 2, -CD / 2 + 0.01);
+  world.add(outer); return outer;
+}
+for (let i = 0; i < MAXC; i++) { const o = makeCase(); o.axis = randAxis(cr); o.a = cr(); o.b = cr(); o.c = cr(); const th = cr() * 6.283, rad = 6 + o.a * 9; o.home = new THREE.Vector3(Math.cos(th) * rad, 1 + o.b * 8, Math.sin(th) * rad); cases.push({ obj: o }); }
+const casesAnim = new Anim(MAXC);
+const facing = (x, z) => Math.atan2(-x, -z);   // the yaw that turns a case's front (+z) toward the centre
+function updateCases(t) {
+  const u = casesAnim.u(), n = P.caseCount;
+  for (let i = 0; i < MAXC; i++) {
+    const o = cases[i].obj; let s = i < n ? 1 : 0;
+    switch (P.caseMode) {
+      case 'Stacks': {
+        const zs = [-8.4, -5.0, 5.0, 8.4], row = i % 4, col = Math.floor(i / 4), z = zs[row];
+        tp.set((col - 1.5) * (CW + 0.05), 0, z); tq.setFromAxisAngle(UP, z < 0 ? 0 : Math.PI); break; }
+      case 'Babel': {
+        const th = i * 0.62 + t * 0.04, R = 7.5, x = R * Math.cos(th), z = R * Math.sin(th);
+        tp.set(x, i * 0.72, z); tq.setFromAxisAngle(UP, facing(x, z)); break; }
+      case 'Floating':
+        tp.copy(o.home).setY(o.home.y + 0.4 * Math.sin(t * 0.4 + i)); tq.setFromAxisAngle(o.axis, t * (0.05 + o.c * 0.12) + o.a * 6.28); break;
+      case 'Carousel': {
+        const th = i / Math.max(n, 1) * Math.PI * 2 + t * 0.12, R = 9, x = R * Math.cos(th), z = R * Math.sin(th);
+        tp.set(x, 2 + 1.2 * Math.sin(t * 0.5 + i * 0.8), z); tq.setFromAxisAngle(UP, facing(x, z)); break; }
+      default: {   // Rotunda: a round reading room, every case facing the centre
+        const R = Math.max(7, Math.max(n, 1) * (CW + 0.3) / (2 * Math.PI)), th = i / Math.max(n, 1) * Math.PI * 2, x = R * Math.cos(th), z = R * Math.sin(th);
+        tp.set(x, 0, z); tq.setFromAxisAngle(UP, facing(x, z)); }
+    }
+    casesAnim.set(i, u, tp, tq, s); casesAnim.apply(i, o);
+    o.scale.multiplyScalar(LW.cases); o.visible = o.scale.x > 0.002;
+  }
+}
+
+/* ---------------- books ---------------- */
+const BOOK_PALETTES = {
+  Classic: ['#5a1a1c', '#1d2a4a', '#24402c', '#7a5a2a', '#2a2420', '#8a2f22', '#c9b98f', '#3e2a4a', '#9a7b3a', '#1f3a3a'],
+  Bauhaus: ['#d7322b', '#1d4fa0', '#f3cf3a', '#141414', '#f2efe6', '#d7322b', '#1d4fa0', '#f3cf3a'],
+  Pastel: Array.from({ length: 10 }, (_, i) => '#' + new THREE.Color().setHSL(i / 10, 0.55, 0.78).getHexString()),
+  Neon: ['#ff2bd6', '#00f0ff', '#7dff3a', '#ffe600', '#ff6a00', '#8a5cff', '#00ffa3', '#ff3b5c'],
+  Paper: ['#efe7d6', '#e6dcc4', '#d9ccb0', '#f4efe3', '#cbbd9c'],
+};
+const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.75 });
+const bookItems = [], bkr = rng(77);
+for (let c = 0; c < MAXC; c++) for (let s = 0; s < NS; s++) {
+  let x = -CW / 2 + 0.07;
+  while (x < CW / 2 - 0.1) {
+    if (bkr() < 0.04) { x += 0.08 + bkr() * 0.15; continue; }                    // a gap on the shelf
+    const th = 0.025 + bkr() * 0.05, h = 0.24 + bkr() * 0.2, d = 0.16 + bkr() * 0.1;
+    if (x + th > CW / 2 - 0.07) break;
+    const o = { c, x: x + th / 2, y: SB + s * SH, th, h, d, lean: bkr() < 0.05 ? (bkr() - 0.5) * 0.5 : 0,
+      a: bkr(), b: bkr(), cc: bkr(), dd: bkr(), e: bkr(), col: bkr(), axis: randAxis(bkr) };
+    const an = bkr() * 6.283, rad = 3 + bkr() * 10; o.home = new THREE.Vector3(Math.cos(an) * rad, 1 + bkr() * 10, Math.sin(an) * rad);
+    bookItems.push(o); x += th + 0.002;
+  }
+}
+const NB = bookItems.length;
+const books = new THREE.InstancedMesh(boxGeo, bookMat, NB);
+books.castShadow = books.receiveShadow = true; books.frustumCulled = false; books.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world.add(books);
+const booksAnim = new Anim(NB);
+function colorBooks() {
+  const pal = BOOK_PALETTES[P.bookPalette] || BOOK_PALETTES.Classic, c = new THREE.Color();
+  bookItems.forEach((o, i) => { c.set(pal[Math.floor(o.col * pal.length)]); c.multiplyScalar(0.8 + o.e * 0.4); books.setColorAt(i, c); });
+  books.instanceColor.needsUpdate = true;
+}
+colorBooks();
+const _cq = new THREE.Quaternion(), _cp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _lz = new THREE.Vector3(0, 0, 1), _lx = new THREE.Vector3(1, 0, 0);
+const PILES = 56;
+function updateBooks(t) {
+  const u = booksAnim.u();
+  books.visible = LW.books > 0.002;
+  for (let i = 0; i < NB; i++) {
+    const o = bookItems[i]; let s = o.c < P.caseCount ? 1 : 0;
+    switch (P.bookMode) {
+      case 'Float': tp.copy(o.home).setY(o.home.y + 0.4 * Math.sin(t * 0.5 + o.cc * 6.28)); tq.setFromAxisAngle(o.axis, t * (0.2 + o.dd * 0.6) + o.e * 6); break;
+      case 'Orbit': {
+        const ring = i % 6, rad = 4 + ring * 1.3, ang = (i / NB) * Math.PI * 2 * 7 + t * (0.35 - ring * 0.04) * (ring % 2 ? 1 : -1);
+        tp.set(rad * Math.cos(ang), 0, rad * Math.sin(ang)).applyEuler(_e.set(ring * 0.35 - 0.8, ring * 1.05, 0)); tp.y += 6;
+        tq.setFromAxisAngle(o.axis, t * 1.5 + o.a * 6); break; }
+      case 'Tornado': {
+        const h = o.a * 16, R = 0.8 + h * 0.45 + o.b * 1.4, ang = o.cc * 6.283 + t * (2.4 / (1 + R * 0.3));
+        tp.set(R * Math.cos(ang), h + 0.3, R * Math.sin(ang)); tq.setFromEuler(_e.set(0.6 * Math.sin(t + o.dd * 6), -(ang + Math.PI / 2), 0.4 * Math.cos(t * 0.7 + o.e * 6), 'YXZ')); break; }
+      case 'Flock': {   // a murmuration of books following one slow path
+        const cx = 6 * Math.sin(t * 0.21), cy = 6 + 2.5 * Math.sin(t * 0.33), cz = 6 * Math.sin(t * 0.17 + 1);
+        _v2.copy(o.home).normalize().multiplyScalar(1.2 + o.a * 3.2).applyAxisAngle(o.axis, t * (0.4 + o.b * 0.5));
+        tp.set(cx, cy, cz).add(_v2); tq.setFromAxisAngle(o.axis, t * 0.8 + o.cc * 6).multiply(_lq.setFromAxisAngle(_lz, 0.5 * Math.sin(t * 6 + o.dd * 6))); break; }
+      case 'Piles': {   // towers of books lying flat on the floor
+        const p = i % PILES, lvl = Math.floor(i / PILES), ga = p * 2.39996, rr = 2.2 + Math.sqrt(p / PILES) * 9;
+        tp.set(rr * Math.cos(ga) + (o.a - 0.5) * 0.06, lvl * 0.052 + 0.03, rr * Math.sin(ga) + (o.b - 0.5) * 0.06);
+        tq.setFromAxisAngle(UP, ga + (o.cc - 0.5) * 0.5).multiply(_lq.setFromAxisAngle(_lz, Math.PI / 2)); break; }
+      default: {   // Shelved: in its case, on its shelf, carried wherever the case goes
+        const ci = o.c, i3 = ci * 3, i4 = ci * 4;
+        _cp.fromArray(casesAnim.p, i3); _cq.fromArray(casesAnim.q, i4); const cs = casesAnim.s[ci];
+        tp.set(o.x, o.y + o.h / 2 * Math.cos(o.lean), CD / 2 - o.d / 2 - 0.03).applyQuaternion(_cq).multiplyScalar(1).add(_cp);
+        tq.copy(_cq); if (o.lean) tq.multiply(_lq.setFromAxisAngle(_lz, o.lean));
+        s *= cs;
+      }
+    }
+    booksAnim.set(i, u, tp, tq, s);
+    const sc = booksAnim.s[i] * LW.books;
+    _m.compose(_v.fromArray(booksAnim.p, i * 3), _qb.fromArray(booksAnim.q, i * 4), _s.set(o.th * Math.max(sc, 1e-4), o.h * Math.max(sc, 1e-4), o.d * Math.max(sc, 1e-4)));
+    books.setMatrixAt(i, _m);
+  }
+  books.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------------- reading tables and lamps ---------------- */
+const TM = {
+  top: new THREE.MeshStandardMaterial({ color: 0x6b4428, map: woodTexture(), roughness: 0.35 }),
+  leg: new THREE.MeshStandardMaterial({ color: 0x3a2416, roughness: 0.6 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xc9a44c, roughness: 0.3, metalness: 0.8 }),
+  shade: new THREE.MeshStandardMaterial({ color: 0x1f7a3e, emissive: 0x2fbf62, emissiveIntensity: P.lampGlow * 0.35, roughness: 0.2, side: THREE.DoubleSide }),
+  bulb: new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffe4a0, emissiveIntensity: P.lampGlow * 2 }),
+};
+const shadeGeo = new THREE.CylinderGeometry(0.07, 0.16, 0.12, 24, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
+const stemGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.36, 8), baseGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.025, 20), bulbGeo = new THREE.SphereGeometry(0.035, 12, 8);
+const TL = 3.4, TW = 1.1, TH = 0.76;
+function makeTable() {
+  const outer = new THREE.Group();
+  const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(boxGeo, mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; outer.add(m); };
+  box(TL, 0.06, TW, TM.top, 0, TH, 0);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) box(0.08, TH - 0.03, 0.08, TM.leg, x * (TL / 2 - 0.12), (TH - 0.03) / 2, z * (TW / 2 - 0.12));
+  box(TL - 0.3, 0.05, 0.05, TM.leg, 0, 0.15, 0);
+  for (const x of [-TL / 4, TL / 4]) {
+    const l = new THREE.Group(); l.position.set(x, TH + 0.03, 0);
+    const b = new THREE.Mesh(baseGeo, TM.brass); b.position.y = 0.012; l.add(b);
+    const st = new THREE.Mesh(stemGeo, TM.brass); st.position.y = 0.2; l.add(st);
+    const sh = new THREE.Mesh(shadeGeo, TM.shade); sh.position.y = 0.4; sh.scale.set(1.6, 1, 1); l.add(sh);
+    const bu = new THREE.Mesh(bulbGeo, TM.bulb); bu.position.y = 0.37; l.add(bu);
+    outer.add(l);
+  }
+  // a few books lying open on the table
+  for (let k = 0; k < 3; k++) { const pg = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: 0xf2ecdc, roughness: 0.9 })); pg.scale.set(0.42, 0.02, 0.3); pg.position.set(-1.2 + k * 1.2, TH + 0.04, (k % 2 ? 0.22 : -0.22)); pg.rotation.y = (k - 1) * 0.3; pg.castShadow = true; outer.add(pg); }
+  world.add(outer); return outer;
+}
+const MAXT = 8, tables = [], trr = rng(91);
+for (let i = 0; i < MAXT; i++) { const o = makeTable(); o.axis = randAxis(trr); o.a = trr(); o.b = trr(); const th = trr() * 6.283, rad = 4 + o.a * 7; o.home = new THREE.Vector3(Math.cos(th) * rad, 2 + o.b * 7, Math.sin(th) * rad); tables.push(o); }
+const tablesAnim = new Anim(MAXT);
+function updateTables(t) {
+  const u = tablesAnim.u();
+  tables.forEach((o, i) => {
+    let s = 1;
+    switch (P.tableMode) {
+      case 'Ring': { const th = i / MAXT * Math.PI * 2, R = 3.9; tp.set(R * Math.cos(th), 0, R * Math.sin(th)); tq.setFromAxisAngle(UP, -(th + Math.PI / 2)); break; }
+      case 'Floating': tp.copy(o.home).setY(o.home.y + 0.4 * Math.sin(t * 0.5 + i)); tq.setFromAxisAngle(o.axis, t * (0.06 + o.b * 0.15) + o.a * 6.28); break;
+      case 'Carousel': { const th = i / MAXT * Math.PI * 2 + t * 0.2, R = 5; tp.set(R * Math.cos(th), 3.5 + 0.5 * Math.sin(t + i), R * Math.sin(th)); tq.setFromAxisAngle(UP, -(th + Math.PI / 2)); break; }
+      default: { if (i >= 6) { s = 0; tp.set(0, 0, 0); tq.identity(); break; }   // Rows: two columns of three
+        tp.set((i % 2 ? 1 : -1) * (TL / 2 + 0.3), 0, (Math.floor(i / 2) - 1) * 2.4); tq.identity(); }
+    }
+    tablesAnim.set(i, u, tp, tq, s); tablesAnim.apply(i, o);
+    o.scale.multiplyScalar(LW.tables); o.visible = o.scale.x > 0.002;
+  });
+}
+
+/* ---------------- loose pages ---------------- */
+const MAXP = 800;
+const pages = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.21, 0.297), new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.9, side: THREE.DoubleSide }), MAXP);
+pages.castShadow = true; pages.frustumCulled = false; pages.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world.add(pages);
+const pagesAnim = new Anim(MAXP), pd = [], prr = rng(123);
+for (let i = 0; i < MAXP; i++) { const o = { a: prr(), b: prr(), c: prr(), d: prr(), e: prr(), axis: randAxis(prr) }; const th = prr() * 6.283, rad = Math.sqrt(prr()) * 10; o.home = new THREE.Vector3(Math.cos(th) * rad, 0, Math.sin(th) * rad); pd.push(o); }
+const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+function updatePages(t) {
+  const n = P.pageCount, u = pagesAnim.u();
+  pages.count = n; pages.visible = LW.pages > 0.002;
+  for (let i = 0; i < n; i++) {
+    const o = pd[i]; let s = 1;
+    switch (P.pageMode) {
+      case 'Swirl': {
+        const h = 0.5 + o.a * 13, R = 1 + h * 0.5 + o.b * 2, ang = o.c * 6.283 + t * (1.8 / (1 + R * 0.25));
+        tp.set(R * Math.cos(ang), h, R * Math.sin(ang)); tq.setFromAxisAngle(o.axis, t * (1 + o.d * 2) + o.e * 6); break; }
+      case 'Ring': {
+        const rad = 8 + o.a * 2.5, ang = o.b * 6.283 + t * 0.12 * (1 + o.c * 0.3);
+        tp.set(rad * Math.cos(ang), 7 + (o.c - 0.5) * 0.8 + 0.3 * Math.sin(ang * 3 + t), rad * Math.sin(ang)); tq.setFromAxisAngle(o.axis, t * (0.5 + o.d) + o.e * 6); break; }
+      case 'Settled': tp.set(o.home.x, 0.008 + o.a * 0.004, o.home.z); tq.setFromAxisAngle(UP, o.b * 6.283).multiply(FLAT); break;
+      default: {   // Drift: falling slowly from the top of the dome, fluttering
+        const per = 9 + o.a * 6, tau = ((t + o.b * per) % per + per) % per, f = tau / per;
+        tp.set(o.home.x + 0.9 * Math.sin(t * 0.7 + o.c * 6.28), 13 - f * 13, o.home.z + 0.9 * Math.cos(t * 0.6 + o.d * 6.28));
+        tq.setFromEuler(_e.set(-Math.PI / 2 + 0.9 * Math.sin(t * 1.8 + o.c * 6), t * 0.4 + o.a * 6, 0.8 * Math.cos(t * 1.5 + o.d * 6)));
+        s = clamp(f / 0.05, 0, 1) * clamp((1 - f) / 0.05, 0, 1);
+      }
+    }
+    pagesAnim.set(i, u, tp, tq, s);
+    const sc = pagesAnim.s[i] * LW.pages;
+    _m.compose(_v.fromArray(pagesAnim.p, i * 3), _qb.fromArray(pagesAnim.q, i * 4), _s.setScalar(Math.max(sc, 1e-4)));
+    pages.setMatrixAt(i, _m);
+  }
+  pages.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------------- render ---------------- */
+const bgCol = new THREE.Color();
+function renderCube() {
+  renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = P.shadows; renderer.shadowMap.needsUpdate = P.shadows;
+  const cams = cubeCam.children;
+  for (let f = 0; f < 6; f++) {
+    renderer.setRenderTarget(cubeRT, f);
+    if (P.cams === '5 cameras' && f === 3) { renderer.clear(); continue; }
+    renderer.render(scene, cams[f]);
+  }
+  renderer.setRenderTarget(null);
+}
+function syncPost(w, h, premult) {
+  const U = post.material.uniforms;
+  U.uRes.value.set(w, h); U.uMode.value = { Domemaster: 0, 'Cube cross': 1, Equirect: 2 }[P.view];
+  U.uFov.value = CS.fov * D2R; U.uMirror.value = P.mirror ? -1 : 1; U.uFeather.value = P.feather;
+  U.uExp.value = P.exposure; U.uTone.value = P.tone ? 1 : 0; U.uPremult.value = premult ? 1 : 0;
+  U.uOut.value.set(...hexRGB(P.outside), P.outsideAlpha); U.uBg.value.set(...hexRGB(P.bg), P.bgAlpha);
+}
+function renderPost() { const s = renderer.getDrawingBufferSize(_v2); syncPost(s.x, s.y, true); renderer.setClearColor(0, 0); renderer.render(postScene, postCam); }
+function resize() { const pw = (innerWidth > 900 && typeof gui !== 'undefined' && !gui._hidden && !gui._closed) ? 310 : 0; renderer.setSize(innerWidth - pw, innerHeight, true); }
+addEventListener('resize', resize);
+
+/* ---------------- interaction ---------------- */
+let drag = null, vYaw = 0, vPitch = 0;
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
+function camBasis() {   // horizontal forward/right matching what the dome image shows
+  _f.set(0, 1, 0).applyQuaternion(rig.quaternion).setY(0); _u.set(0, 0, -1).applyQuaternion(rig.quaternion).setY(0);
+  if (_u.lengthSq() > _f.lengthSq()) _f.copy(_u);
+  _f.normalize(); _r.set(-1, 0, 0).applyQuaternion(rig.quaternion).setY(0);
+  if (_r.lengthSq() < 1e-4) _r.crossVectors(_f, UP); _r.normalize();
+}
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, view: e.button === 2 || e.shiftKey, pan: e.button === 1 || e.ctrlKey || e.metaKey }; if (drag.pan) e.preventDefault(); vYaw = vPitch = 0; });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) {
+    const k = 0.004 * Math.max(2, P.camY); camBasis();
+    P.camX -= (_r.x * dx - _f.x * dy) * k; P.camZ -= (_r.z * dx - _f.z * dy) * k;
+    P.camX = clamp(P.camX, -40, 40); P.camZ = clamp(P.camZ, -40, 40); return;
+  }
+  if (drag.view) { P.yaw = (P.yaw - dx * 0.25) % 360; P.tilt = clamp(P.tilt + dy * 0.25, 0, 180); CS.tilt = P.tilt; if (P.camMotion === 'Static') CS.yaw = P.yaw; }
+  else { vYaw = dx * 0.25; vPitch = dy * 0.25; P.sceneYaw = (P.sceneYaw + vYaw) % 360; P.scenePitch = clamp(P.scenePitch + vPitch, -90, 90); }
+});
+const endDrag = () => { drag = null; };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.altKey || e.ctrlKey) { P.fov = clamp(P.fov + e.deltaY * 0.1, 60, 360); CS.fov = P.fov; return; }
+  _v.set(0, 1, 0).applyQuaternion(rig.quaternion).multiplyScalar(-e.deltaY * 0.01);
+  P.camX += _v.x; P.camY += _v.y; P.camZ += _v.z;
+}, { passive: false });
+canvas.addEventListener('dblclick', () => { P.sceneYaw = 0; P.scenePitch = 0; vYaw = vPitch = 0; });
+const keys = new Set();
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,select,textarea')) return;
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { keys.add(e.code); e.preventDefault(); }
+  if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) compose();
+  if (e.key === 'h' || e.key === 'H') { gui.show(gui._hidden); document.getElementById('hint').style.display = gui._hidden ? 'none' : ''; resize(); }
+  if (e.code === 'Space') { e.preventDefault(); P.paused = !P.paused; gui.controllersRecursive().forEach(c => c.updateDisplay()); }
+});
+
+/* ---------------- export ---------------- */
+function exportPNG() {
+  const asp = { Domemaster: 1, 'Cube cross': 4 / 3, Equirect: 2 }[P.view], w = P.exportSize, h = Math.round(w / asp);
+  const need = P.view === 'Domemaster' ? Math.ceil(w * 0.75 * (180 / Math.max(P.fov, 90))) : Math.ceil(w / (P.view === 'Equirect' ? 4 : 4));
+  const want = Math.min(4096, 2 ** Math.ceil(Math.log2(need))), restore = P.faceSize;
+  if (want > P.faceSize) setFace(want);
+  renderCube();
+  const rt = new THREE.WebGLRenderTarget(w, h);
+  syncPost(w, h, false); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.render(postScene, postCam);
+  const buf = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null); rt.dispose();
+  if (want > restore) setFace(restore);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), img = g.createImageData(w, h), row = w * 4;
+  for (let y = 0; y < h; y++) img.data.set(buf.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+  g.putImageData(img, 0, 0);
+  document.getElementById('shotImg').src = c.toDataURL('image/png');
+  document.getElementById('shot').hidden = false;
+}
+document.getElementById('shotClose').onclick = () => { document.getElementById('shot').hidden = true; };
+
+/* ---------------- presets ---------------- */
+const CAMS = {
+  'Reading room, looking up': { camX: 0, camY: 1.6, camZ: 0, tilt: 0, yaw: 0, fov: 180 },
+  'Overhead dome': { camX: 0, camY: 12, camZ: 0, tilt: 180, yaw: 0, fov: 180 },
+  'At a table': { camX: -1.9, camY: 1.25, camZ: 0.9, tilt: 60, yaw: 0, fov: 200 },
+  'Between the stacks': { camX: 0, camY: 1.5, camZ: -6.7, tilt: 80, yaw: 90, fov: 200 },
+  'Tiny planet': { camX: 0, camY: 1.7, camZ: 0, tilt: 180, yaw: 0, fov: 300 },
+};
+const LOOKS = {
+  'Quiet library': { floorMode: 'Floor', caseMode: 'Rotunda', bookMode: 'Shelved', tableMode: 'Rows', pageMode: 'Settled', bookPalette: 'Classic', bg: '#0b0907' },
+  'Falling pages': { floorMode: 'Floor', caseMode: 'Rotunda', bookMode: 'Shelved', tableMode: 'Ring', pageMode: 'Drift', bookPalette: 'Classic', bg: '#07080c' },
+  'Babel': { floorMode: 'Ripple', caseMode: 'Babel', bookMode: 'Shelved', tableMode: 'Ring', pageMode: 'Swirl', bookPalette: 'Paper', bg: '#0d0a06' },
+  'Weightless': { floorMode: 'Scatter', caseMode: 'Floating', bookMode: 'Float', tableMode: 'Floating', pageMode: 'Ring', bookPalette: 'Bauhaus', bg: '#05060c' },
+  'Book storm': { floorMode: 'Vortex', caseMode: 'Carousel', bookMode: 'Tornado', tableMode: 'Carousel', pageMode: 'Swirl', bookPalette: 'Neon', bg: '#0c0616' },
+  'Murmuration': { floorMode: 'Wave', caseMode: 'Stacks', bookMode: 'Flock', tableMode: 'Rows', pageMode: 'Drift', bookPalette: 'Pastel', bg: '#03111a' },
+  'Towers': { floorMode: 'Floor', caseMode: 'Stacks', bookMode: 'Piles', tableMode: 'Rows', pageMode: 'Settled', bookPalette: 'Classic', bg: '#0b0907' },
+};
+const preset = { camera: 'Reading room, looking up', look: 'Falling pages' };
+
+/* ---------------- auto-composer ---------------- */
+const MODES = {
+  floorMode: ['Floor', 'Wave', 'Ripple', 'Scatter', 'Vortex'],
+  caseMode: ['Rotunda', 'Stacks', 'Babel', 'Floating', 'Carousel'],
+  bookMode: ['Shelved', 'Float', 'Orbit', 'Tornado', 'Flock', 'Piles'],
+  tableMode: ['Rows', 'Ring', 'Floating', 'Carousel'],
+  pageMode: ['Drift', 'Swirl', 'Ring', 'Settled'],
+  camMotion: ['Static', 'Orbit', 'Fly-through', 'Dolly', 'Rise & fall', 'Spiral'],
+};
+const AUTO = { on: false, every: 12, modes: true, colors: true, layers: true, camera: true, space: false, captions: true };
+let autoAt = 0, compN = 0, toastT = 0;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function compose() {
+  const R = Math.random; compN++;
+  if (AUTO.modes) setModes({ floorMode: pick(MODES.floorMode), caseMode: pick(MODES.caseMode), bookMode: pick(MODES.bookMode), tableMode: pick(MODES.tableMode), pageMode: pick(MODES.pageMode) });
+  if (AUTO.colors) { P.bookPalette = pick(Object.keys(BOOK_PALETTES)); colorBooks(); P.lampGlow = 0.5 + R() * 3; setGlow(); }
+  if (AUTO.layers) {
+    let on = 0;
+    do { P.showFloor = R() < 0.8; P.showCases = R() < 0.8; P.showBooks = R() < 0.9; P.showTables = R() < 0.7; P.showPages = R() < 0.7; on = P.showFloor + P.showCases + P.showBooks + P.showTables + P.showPages; } while (on < 2);
+  }
+  if (AUTO.camera) {
+    if (R() < 0.5) Object.assign(P, CAMS[pick(Object.keys(CAMS))]);
+    else Object.assign(P, { camX: (R() - 0.5) * 10, camY: 0.8 + R() ** 1.5 * 12, camZ: (R() - 0.5) * 10, tilt: pick([0, 0, 180, R() * 180]), yaw: R() * 360 - 180, fov: pick([180, 180, 200, 220, 260, 300]) });
+    P.camMotion = R() < 0.4 ? 'Static' : pick(MODES.camMotion); P.camSpeed = 0.4 + R() * 1.2; P.orbitRadius = 2 + R() * 6;
+  }
+  if (AUTO.space) P.bg = '#' + new THREE.Color().setHSL(R(), 0.5, 0.02 + R() * 0.06).getHexString();
+  refresh();
+  if (AUTO.captions) {
+    const on = [P.showFloor && 'floor', P.showCases && 'bookcases', P.showBooks && 'books', P.showTables && 'tables', P.showPages && 'pages'].filter(Boolean).join(', ');
+    const t = document.getElementById('toast');
+    t.textContent = `Composition ${compN} · cases ${P.caseMode} · books ${P.bookMode} · pages ${P.pageMode} · floor ${P.floorMode} · camera ${P.camMotion} · showing ${on}`;
+    t.classList.add('on'); toastT = wall() + 4;
+  }
+}
+
+/* ---------------- GUI ---------------- */
+const gui = new GUI({ title: 'Library' });
+const refresh = () => gui.controllersRecursive().forEach(c => c.updateDisplay());
+function setModes(m) {
+  const old = { ...P }; Object.assign(P, m);
+  if (old.floorMode !== P.floorMode) planks.anim.snap();
+  if (old.caseMode !== P.caseMode) casesAnim.snap();
+  if (old.bookMode !== P.bookMode) booksAnim.snap();
+  if (old.tableMode !== P.tableMode) tablesAnim.snap();
+  if (old.pageMode !== P.pageMode) pagesAnim.snap();
+}
+function setGlow() { TM.shade.emissiveIntensity = P.lampGlow * 0.35; TM.bulb.emissiveIntensity = P.lampGlow * 2; }
+function applyLook(name) { setModes(LOOKS[name]); colorBooks(); refresh(); }
+
+const fp = gui.addFolder('Presets');
+fp.add(preset, 'look', Object.keys(LOOKS)).name('Scene look').onChange(applyLook);
+fp.add(preset, 'camera', Object.keys(CAMS)).name('Camera').onChange(v => { Object.assign(P, CAMS[v], { camMotion: 'Static' }); refresh(); });
+
+const fly = gui.addFolder('Layers');
+fly.add(P, 'showFloor').name('Floor & rug');
+fly.add(P, 'showCases').name('Bookcases');
+fly.add(P, 'showBooks').name('Books');
+fly.add(P, 'showTables').name('Tables & lamps');
+fly.add(P, 'showPages').name('Loose pages');
+
+const fa = gui.addFolder('Auto-compose');
+fa.add(AUTO, 'on').name('Run automation').onChange(v => { if (v) { compose(); autoAt = wall() + AUTO.every; } });
+fa.add(AUTO, 'every', 3, 120, 1).name('Every (seconds)');
+fa.add(AUTO, 'modes').name('Shuffle motions');
+fa.add(AUTO, 'colors').name('Shuffle colors');
+fa.add(AUTO, 'layers').name('Shuffle layers');
+fa.add(AUTO, 'camera').name('Shuffle camera');
+fa.add(AUTO, 'space').name('Shuffle space color');
+fa.add(AUTO, 'captions').name('Show captions');
+fa.add({ go: compose }, 'go').name('New composition now (R)');
+fa.close();
+
+const fo = gui.addFolder('Output');
+fo.add(P, 'view', ['Domemaster', 'Cube cross', 'Equirect']).name('View');
+fo.add(P, 'fov', 60, 360, 1).name('Fisheye angle °').listen();
+fo.add(P, 'mirror').name('Mirror (projector)');
+fo.addColor(P, 'outside').name('Outside circle');
+fo.add(P, 'outsideAlpha', 0, 1, 0.01).name('Outside alpha');
+fo.add(P, 'feather', 0, 0.2, 0.001).name('Edge feather');
+fo.addColor(P, 'bg').name('Space color');
+fo.add(P, 'bgAlpha', 0, 1, 0.01).name('Space alpha');
+fo.add(P, 'checker').name('Checkerboard behind').onChange(v => document.body.classList.toggle('checker', v));
+fo.add(P, 'exportSize', [1024, 2048, 4096]).name('Export size px');
+fo.add({ go: exportPNG }, 'go').name('Export PNG frame');
+fo.close();
+
+const fc = gui.addFolder('Camera & dome');
+fc.add(P, 'camX', -15, 15, 0.1).name('Position X').listen();
+fc.add(P, 'camY', 0.1, 30, 0.1).name('Height').listen();
+fc.add(P, 'camZ', -15, 15, 0.1).name('Position Z').listen();
+fc.add(P, 'tilt', 0, 180, 1).name('Dome tilt ° (0 up · 180 down)').listen();
+fc.add(P, 'yaw', -360, 360, 1).name('Dome heading °').listen();
+fc.add(P, 'camMotion', MODES.camMotion).name('Camera path');
+fc.add(P, 'camSpeed', 0, 4, 0.01).name('Path speed');
+fc.add(P, 'orbitRadius', 1, 15, 0.1).name('Path radius m');
+fc.add(P, 'camGlide', 0.05, 5, 0.01).name('Glide (smoothing) s');
+fc.add(P, 'flySpeed', 1, 30, 0.1).name('WASD speed m/s');
+fc.add(P, 'cams', ['6 cameras', '5 cameras']).name('Cube cameras');
+fc.add(P, 'faceSize', [256, 512, 1024, 2048]).name('Face size px').onChange(v => setFace(+v));
+fc.close();
+
+const fr = gui.addFolder('Look'); fr.close();
+fr.add(P, 'exposure', 0.2, 3, 0.01).name('Exposure');
+fr.add(P, 'tone').name('Filmic tone map');
+fr.add(P, 'shadows').name('Shadows');
+fr.add(P, 'env', 0, 2, 0.01).name('Reflections').onChange(v => scene.environmentIntensity = v);
+
+const fm = gui.addFolder('Motion');
+fm.add(P, 'sceneYaw', -360, 360, 0.1).name('Scene spin °').listen();
+fm.add(P, 'scenePitch', -90, 90, 0.1).name('Scene tip °').listen();
+fm.add(P, 'autoSpin', -30, 30, 0.1).name('Auto-spin °/s');
+fm.add(P, 'speed', 0, 3, 0.01).name('Animation speed');
+fm.add(P, 'transition', 0.1, 6, 0.1).name('Morph time s');
+fm.add(P, 'paused').name('Pause');
+
+const fcs = gui.addFolder('Bookcases');
+fcs.add(P, 'caseMode', MODES.caseMode).name('Arrangement').onChange(() => casesAnim.snap());
+fcs.add(P, 'caseCount', 1, MAXC, 1).name('Count');
+fcs.addColor(P, 'caseColor').name('Wood').onChange(v => caseMat.color.set(v));
+
+const fbk = gui.addFolder('Books');
+fbk.add(P, 'bookMode', MODES.bookMode).name('Motion').onChange(() => booksAnim.snap());
+fbk.add(P, 'bookPalette', Object.keys(BOOK_PALETTES)).name('Spines').onChange(colorBooks);
+
+const fpg = gui.addFolder('Loose pages');
+fpg.add(P, 'pageMode', MODES.pageMode).name('Motion').onChange(() => pagesAnim.snap());
+fpg.add(P, 'pageCount', 0, MAXP, 1).name('Count');
+
+const ftb = gui.addFolder('Tables & lamps'); ftb.close();
+ftb.add(P, 'tableMode', MODES.tableMode).name('Arrangement').onChange(() => tablesAnim.snap());
+ftb.add(P, 'lampGlow', 0, 5, 0.01).name('Lamp glow').onChange(setGlow);
+
+const ff = gui.addFolder('Floor'); ff.close();
+ff.add(P, 'floorMode', MODES.floorMode).name('Boards').onChange(() => planks.anim.snap());
+ff.add(P, 'stain', Object.keys(STAINS)).name('Stain').onChange(colorPlanks);
+ff.add(P, 'variation', 0, 0.6, 0.01).name('Board variation').onChange(colorPlanks);
+ff.add(P, 'plankWidth', 0.1, 0.8, 0.01).name('Board width m').onFinishChange(buildPlanks);
+ff.add(P, 'plankGap', 0, 0.6, 0.01).name('Gap');
+ff.add(P, 'waveAmp', 0, 2, 0.01).name('Wave height m');
+
+if (innerWidth < 700) gui.close();
+gui.onOpenClose(g => { if (g === gui) resize(); });
+resize();
+
+/* fullscreen from the community centre corner: the dome alone, the panel and hint put away */
+let fsPrev = null;
+addEventListener('message', e => {
+  if (!e.data || !('domeFullscreen' in e.data)) return;
+  const hint = document.getElementById('hint');
+  if (e.data.domeFullscreen) { fsPrev = { hidden: gui._hidden }; gui.hide(); hint.style.display = 'none'; }
+  else if (fsPrev) { if (!fsPrev.hidden) { gui.show(); hint.style.display = ''; } fsPrev = null; }
+  resize();
+});
+
+/* ---------------- loop ---------------- */
+buildPlanks();
+document.getElementById('load').remove();
+let simT = 0, camT = 0, last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!P.paused) simT += dt * P.speed;
+  if (!drag) {
+    vYaw *= 0.92; vPitch *= 0.92;
+    P.sceneYaw = (P.sceneYaw + vYaw + P.autoSpin * dt) % 360; P.scenePitch = clamp(P.scenePitch + vPitch, -90, 90);
+  }
+  world.rotation.set(P.scenePitch * D2R, P.sceneYaw * D2R, 0, 'XYZ');
+  const kl = 1 - Math.exp(-dt * 2.2 / Math.max(0.2, P.transition * 0.5));
+  for (const [k, on] of [['floor', P.showFloor], ['cases', P.showCases], ['books', P.showBooks], ['tables', P.showTables], ['pages', P.showPages]]) { LW[k] += ((on ? 1 : 0) - LW[k]) * kl; if (Math.abs(LW[k] - (on ? 1 : 0)) < 1e-3) LW[k] = on ? 1 : 0; }
+  rugW += ((P.showFloor && P.floorMode === 'Floor' ? 1 : 0) - rugW) * kl;
+  rug.scale.setScalar(Math.max(rugW, 1e-4)); rug.visible = rugW > 0.002;
+  if (keys.size) {
+    const sp = P.flySpeed * dt * (keys.has('ShiftLeft') ? 3 : 1); camBasis();
+    const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const v = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+    P.camX = clamp(P.camX + (_f.x * f + _r.x * r) * sp, -40, 40);
+    P.camZ = clamp(P.camZ + (_f.z * f + _r.z * r) * sp, -40, 40);
+    P.camY = clamp(P.camY + v * sp, 0.1, 40);
+  }
+  camT += dt * P.camSpeed;
+  const ct = camT, OR = P.orbitRadius; let yawOff = 0;
+  switch (P.camMotion) {
+    case 'Orbit': _v.set(OR * Math.cos(ct * 0.25), P.camY, OR * Math.sin(ct * 0.25)); yawOff = -ct * 0.25 / D2R; break;
+    case 'Fly-through': _v.set(Math.min(OR, 8) * Math.sin(ct * 0.13), Math.max(0.3, P.camY + 2 * Math.sin(ct * 0.17)), Math.min(OR, 8) * Math.sin(ct * 0.21 + 1)); yawOff = Math.sin(ct * 0.09) * 60; break;
+    case 'Dolly': _v.set(Math.min(OR, 8) * Math.sin(ct * 0.2), P.camY, P.camZ); break;
+    case 'Rise & fall': _v.set(P.camX, 0.4 + (P.camY + 6) * (0.5 - 0.5 * Math.cos(ct * 0.2)), P.camZ); break;
+    case 'Spiral': { const a = ct * 0.3, rr = OR * (0.5 + 0.5 * Math.sin(ct * 0.07)); _v.set(rr * Math.cos(a), 0.5 + (P.camY) * (0.5 + 0.5 * Math.sin(ct * 0.11)), rr * Math.sin(a)); yawOff = -a / D2R; break; }
+    default: _v.set(P.camX, P.camY, P.camZ);
+  }
+  const kc = 1 - Math.exp(-dt * 3 / Math.max(0.05, P.camGlide));
+  CS.pos.lerp(_v, kc);
+  CS.tilt += (P.tilt - CS.tilt) * kc;
+  let dy = ((P.yaw + yawOff - CS.yaw) % 360 + 540) % 360 - 180; CS.yaw += dy * kc;
+  CS.fov += (P.fov - CS.fov) * kc;
+  rig.position.copy(CS.pos);
+  rig.rotation.set(CS.tilt * D2R, CS.yaw * D2R, 0, 'YXZ');
+  if (AUTO.on && wall() >= autoAt) { compose(); autoAt = wall() + AUTO.every; }
+  if (toastT && wall() > toastT) { document.getElementById('toast').classList.remove('on'); toastT = 0; }
+  updatePlanks(simT); updateCases(simT); updateBooks(simT); updateTables(simT); updatePages(simT);
+  renderCube(); renderPost();
+  requestAnimationFrame(frame);
+}
+window.__lib = { P, compose, applyLook, setModes, step: () => { const raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; try { frame(performance.now()); } finally { window.requestAnimationFrame = raf; } } };
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
