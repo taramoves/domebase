@@ -16,16 +16,20 @@ src/                    what the site is — hand-written pages and assets, noth
   lab/shelf/            the texts, one page per source: lecture, ontology, practice as research,
                         immersion, spectacle, interaction of color, spheres, audiovisual archiving
   lab/timeline/         the plan as one timeline
-  sketch/index.html     the sketch's index: one line per page, the three loopers under the
-                        name they share
+  sketch/index.html     the sketch's index: one line per page
+  sketch/corner.css/.js the shared corner every sketch page carries: the way back to the sketch
+                        menu, and the button that puts the dome on the whole screen
   sketch/3Dmath/        the 3d math page: viewer.js, geom.js, one fam_*.js per shape family
-  sketch/looper.css     the three loopers' stylesheet, and the corner they draw
-  sketch/looper.js      the looper engine they share: grid builders, sketch, control panel
-  sketch/concentric/    the rings looper: a 420 px canvas and its control panel
-  sketch/pinball/       the ball looper: the same page, its own physics
-  sketch/pitch/         the domemaster pitch: the lecture as dome masters, one per slide
+  sketch/looper.css     the av loopers' stylesheet
+  sketch/looper.js      the looper engine: grid builders, sketch, control panel
+  sketch/avloopers/     the av loopers: one page, the player (concentric, pinball, azimuth) a menu
+  sketch/bucket/        the multipole field lab, called bucket
+  sketch/communitycentre/  the pool and the basketball court, one page, the scene a menu
+  sketch/jam/           the shared jam session, the dome first
+  sketch/pitch/         the domemaster pitch (hidden from the index; the URL still answers)
+  sketch/production/    surface & space, the fulldome lecture (the URL stays production/)
   sketch/slides/        the slide editor: the deck, the domemaster, the audience's view
-  sketch/spiral/        the spiral looper: the same page, its own curve
+  sketch/triadic/       the triadic ballet
 work/db/                the fulldome festival database: sources, parsers, page build
 work/library/           the library: the shelf (data/) and its build
 work/lab/               the contracts and checks: CONTRACT.md and the node checks (they keep this
@@ -44,8 +48,8 @@ pipeline (`work/db/` — the source CSVs, the provenance, the raw programme dump
 committed from a local build, so a host needs nothing but files.
 
 Style: `STYLE.md` — black on white, Arial, ruled spreadsheets, no colour, no decoration,
-no descriptive lines. The menu comes from `build/nav.py`: database, library, lab, sketch — the lab
-holds tools and research, the sketch holds experiments. Brief: `IDEA.md`.
+no descriptive lines. The menu comes from `build/nav.py`: database and sketch (the lab folder shows as readings and is
+hidden from the menu). Brief: `IDEA.md`.
 
 
 ## Build

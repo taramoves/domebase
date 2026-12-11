@@ -1,0 +1,23 @@
+/* The sketch pages' shared corner: the way back to the sketch menu, and, on the pages that have a
+   dome, the button that puts the dome on the whole screen. One look on every page: the sheet's
+   heading type, white on a black box, ruled on its two inner sides, fixed at the top left.
+   The page's own markup:
+
+     <header class="crumb" data-fs="#dome-host"><h1><a href="../../">domebase</a>/<a href="../">sketch</a>/name</h1></header>
+     <script src="../corner.js"></script>
+
+   data-fs names the element that goes fullscreen ("" = the whole page); data-fs-button names a
+   button of the page's own to press instead. With neither, the corner is only the way back. */
+.crumb{position:fixed;left:0;top:0;z-index:60;margin:0;padding:9px 12px;background:#000;
+  border-right:2px solid #fff;border-bottom:2px solid #fff;display:flex;align-items:baseline;gap:14px;
+  box-sizing:border-box}
+.crumb h1{margin:0;font:700 16px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;color:#fff;letter-spacing:0;text-transform:none}
+.crumb a{color:#fff;text-decoration:none}
+.crumb a:hover{text-decoration:underline;text-underline-offset:3px}
+.crumb .fs{all:unset;cursor:pointer;color:#fff;font:400 13px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;
+  border:1px solid #fff;padding:0 7px}
+.crumb .fs:hover{background:#fff;color:#000}
+.crumb .fs:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* an element put on the screen is centred on black, whatever it was laid out as on the page */
+.fs-host:fullscreen{display:grid!important;place-items:center;background:#000;width:100vw;height:100vh;max-width:none;margin:0;padding:0}
+.fs-host:-webkit-full-screen{display:grid!important;place-items:center;background:#000;width:100vw;height:100vh}

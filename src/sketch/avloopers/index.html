@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>domebase/sketch/av loopers</title>
+<link rel="stylesheet" href="../looper.css">
+<link rel="stylesheet" href="../corner.css">
+<style>
+  /* the player menu: the first row of the panel, the one choice the three loopers differ by */
+  .playerRow{ display:flex; align-items:center; gap:8px; padding-bottom:10px; margin-bottom:4px; border-bottom:1px solid #222; }
+  .playerRow label{ opacity:0.7; letter-spacing:0.06em; text-transform:uppercase; font-size:10px; }
+  .playerRow select{ font-size:12px; padding:4px; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.js"></script>
+</head>
+<body>
+
+<header class="crumb" data-fs=""><h1><a href="../../">domebase</a>/<a href="../">sketch</a>/av loopers</h1></header>
+
+<div id="sketch1"></div>
+<div class="controls" id="ctrl1">
+  <div class="playerRow"><label for="player">player</label>
+    <select id="player">
+      <option value="concentric">concentric</option>
+      <option value="pinball">pinball</option>
+      <option value="azimuth">azimuth</option>
+    </select></div>
+</div>
+
+<script src="../looper.js"></script>
+<script src="../corner.js"></script>
+<script>
+// ---- the three players: one engine, chosen from the menu (?player=...) ----
+const PLAYERS = {
+  concentric: {
+    mode: 'rings', name: 'RINGS / CONCENTRIC',
+    config: { stepDurationMs: 350, ringsCount: 5, splitsCount: 8, quantize: true,
+              direction: 'outward', activeVoiceIndex: 1, showChannelNumbers: true },
+    extra: { audioChannels: 8 } },
+  pinball: {
+    mode: 'pinball', name: 'PINBALL / GRAVITY',
+    config: { ringsCount: 5, splitsCount: 8,
+              quantize: false,      // pinball placement is always free-form
+              direction: 'outward', // fixed; unused by physics, kept for shared code
+              dropIntervalMs: 1200, gravity: 520, bounce: 0.72,
+              activeVoiceIndex: 0, showChannelNumbers: true,
+              stepDurationMs: 350 } },
+  azimuth: {
+    mode: 'spiral', name: 'AZIMUTH / SPIRAL',
+    config: { stepDurationMs: 220, cellCount: 36, turns: 3, quantize: true,
+              direction: 'outward', activeVoiceIndex: 0, showChannelNumbers: true } }
+};
+const params = new URLSearchParams(location.search);
+const key = PLAYERS[params.get('player')] ? params.get('player') : 'concentric';
+const P = PLAYERS[key];
+
+const sel = document.getElementById('player');
+sel.value = key;
+sel.addEventListener('change', () => {
+  const q = new URLSearchParams(location.search);
+  q.set('player', sel.value);
+  location.search = q.toString();
+});
+
+const config = P.config;
+const voices = defaultVoices();
+const playState = { playing: true };
+const opts = Object.assign({ mode: P.mode, config: config, voices: voices,
+                             playState: playState, minR: 0, maxR: SIZE / 2 }, P.extra || {});
+
+createLooperSketch('sketch1', opts);
+buildControlsFor('ctrl1', P.name, opts, P.mode);
+</script>
+</body>
+</html>

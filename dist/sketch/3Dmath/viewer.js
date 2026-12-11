@@ -687,13 +687,12 @@
     const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, i / h, 0, 0, 1, 0, c, f, 0, 1];
     return 'matrix3d(' + m.map(n => Math.round(n * 1e6) / 1e6).join(',') + ')';
   }
+  /* The menu now sits flat in the window's corner (the page's stylesheet pins it there): the
+     warp onto the dome read badly, so placeMenu leaves the layer to the sheet. menuCorners and
+     quadMatrix stay, unused, should the dome patch come back. */
   function placeMenu() {
     const el = document.getElementById('menu');
-    if (!el || !cv.width) return;
-    el.style.transformOrigin = '0 0';
-    el.style.left = '0px';
-    el.style.top = '0px';
-    el.style.transform = quadMatrix(el.offsetWidth, el.offsetHeight, menuCorners());
+    if (el) el.style.transform = '';
   }
 
   /* ---------------- interaction ---------------- */

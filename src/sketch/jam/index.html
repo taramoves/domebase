@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dome Jam</title>
+<title>domebase/sketch/jam</title>
+<link rel="stylesheet" href="../corner.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -165,17 +166,24 @@ dialog::backdrop{background:#000a}
 
 @media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:820px){.rollbox{height:380px}.room{margin-left:0}}
-.crumb{position:relative;left:0;top:0;z-index:8;margin:0;padding:9px 12px;background:#000}
-.crumb h1{margin:0;font:700 16px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;color:#fff}
-.crumb a{color:#fff;text-decoration:none}
-.crumb a:hover{text-decoration:underline;text-underline-offset:3px}
+/* the corner rides in the page's flow here, above the transport, rather than over it */
+body>.crumb{position:relative;display:inline-flex}
+/* the dome is the first section: the circle large on the left, its notes and outputs beside it */
+.domecard{margin-top:16px}
+.domebody{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:16px;align-items:start}
+.domebody .domeside{display:grid;gap:10px;align-content:start}
+.domebody .domeside .outgrid{grid-template-columns:1fr}
+#domefs .domebox{width:min(100%,72vh)}
+#domefs:fullscreen .domebox,#domefs.fs-host:fullscreen .domebox{width:min(100vw,100vh)}
+#domefs:-webkit-full-screen .domebox{width:min(100vw,100vh)}
+@media(max-width:1000px){.domebody{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
-<header class="crumb"><h1><a href="../../">domebase</a>/<a href="../">lab</a>/jamdome</h1></header>
+<header class="crumb" data-fs="#domefs"><h1><a href="../../">domebase</a>/<a href="../">sketch</a>/jam</h1></header>
 <header><div class="wrap">
  <div class="bar1">
-  <h1>Dome Jam</h1>
+  <h1>Jam</h1>
   <input id="pname" type="text" aria-label="Project name" value="">
   <div class="room">
    <div class="people" id="people"></div>
@@ -203,6 +211,26 @@ dialog::backdrop{background:#000a}
 </div></header>
 
 <main class="wrap">
+ <section class="card domecard" aria-label="Dome">
+  <div class="card-h"><h2>Dome</h2><button class="small" id="domefsbtn" title="Put the dome on the whole screen (Esc to leave)">⛶ Fullscreen</button>
+   <span class="sub">One turn</span><span class="seg" id="turnseg"><button class="small" data-turn="1">1 bar</button><button class="small" data-turn="2">2</button><button class="small" data-turn="4">4</button></span>
+   <span class="seg"><button class="small" data-ground="paper">Paper</button><button class="small" data-ground="night">Night</button></span>
+   <button class="small" id="domedraw" aria-pressed="false" title="Click inside the circle to add a note to the selected track; click a note to remove it">✎ Draw</button>
+  </div>
+  <div class="domebody">
+  <div id="domefs"><div class="domebox" id="domebox"><canvas id="dome" aria-label="Circular view of the playing clips; drag a track's mark on the rim to move it around the dome"></canvas></div></div>
+  <div class="domeside">
+  <p class="hint">Seen from above, front at the yellow mark. The line sweeps once per turn; distance from the centre is pitch, colour is the track, drum hits ring the rim. Drag a coloured mark on the edge to move that track around the dome. Turn on <b>✎ Draw</b> to click notes onto the circle for the selected track (angle is time, distance is pitch; drum tracks get a band per sound); click a note to remove it.</p>
+  <div class="outgrid">
+   <label>Monitoring<select id="mode"><option value="bin">Headphones (binaural)</option><option value="spk">Dome speakers</option></select></label>
+   <label>Speaker layout<select id="layout"></select></label>
+   <label>Master volume<input type="range" id="mvol" min="0" max="1.5" step="0.01" value="0.9"></label>
+   <label>Hall reverb<input type="range" id="mrev" min="0" max="1" step="0.01" value="0.35"></label>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="small" id="hw">Interface outputs: off</button><span class="sub" id="outmsg"></span></div>
+  </div>
+  </div>
+ </section>
 <div class="main">
  <div class="col">
   <section class="card" aria-label="Session">
@@ -220,22 +248,6 @@ dialog::backdrop{background:#000a}
   </section>
  </div>
  <div class="col">
-  <section class="card domecard" aria-label="Dome">
-   <div class="card-h"><h2>Dome</h2>
-    <span class="sub">One turn</span><span class="seg" id="turnseg"><button class="small" data-turn="1">1 bar</button><button class="small" data-turn="2">2</button><button class="small" data-turn="4">4</button></span>
-    <span class="seg"><button class="small" data-ground="paper">Paper</button><button class="small" data-ground="night">Night</button></span>
-    <button class="small" id="domedraw" aria-pressed="false" title="Click inside the circle to add a note to the selected track; click a note to remove it">✎ Draw</button>
-   </div>
-   <div class="domebox" id="domebox"><canvas id="dome" aria-label="Circular view of the playing clips; drag a track's mark on the rim to move it around the dome"></canvas></div>
-   <p class="hint">Seen from above, front at the yellow mark. The line sweeps once per turn; distance from the centre is pitch, colour is the track, drum hits ring the rim. Drag a coloured mark on the edge to move that track around the dome. Turn on <b>✎ Draw</b> to click notes onto the circle for the selected track (angle is time, distance is pitch; drum tracks get a band per sound); click a note to remove it.</p>
-   <div class="outgrid">
-    <label>Monitoring<select id="mode"><option value="bin">Headphones (binaural)</option><option value="spk">Dome speakers</option></select></label>
-    <label>Speaker layout<select id="layout"></select></label>
-    <label>Master volume<input type="range" id="mvol" min="0" max="1.5" step="0.01" value="0.9"></label>
-    <label>Hall reverb<input type="range" id="mrev" min="0" max="1" step="0.01" value="0.35"></label>
-   </div>
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="small" id="hw">Interface outputs: off</button><span class="sub" id="outmsg"></span></div>
-  </section>
   <section class="card" aria-label="Track device">
    <div class="card-h"><h2 id="devtitle">Track</h2></div>
    <div class="dev" id="device"></div>
@@ -859,7 +871,7 @@ function renderTransport(){
  $('sig').value=proj.sig;$('quant').value=proj.quant;
  $('play').textContent=proj.playing?'Pause':'Play';showLive();
  $('follow').classList.toggle('on',proj.follow);$('metro').classList.toggle('on',proj.metro);
- document.title=(proj.name?proj.name+' · ':'')+'Dome Jam';
+ document.title=(proj.name?proj.name+' · ':'')+'Jam';
 }
 
 /* ---------- session grid ---------- */
@@ -1567,5 +1579,7 @@ store.on(()=>pull());
 syncViewBtns();renderAll();renderPeople();setInterval(renderPeople,2500);initChat();
 requestAnimationFrame(frame);
 </script>
+<script src="../corner.js"></script>
+<script>document.getElementById('domefsbtn').onclick=()=>document.querySelector('.crumb .fs').click()</script>
 </body>
 </html>

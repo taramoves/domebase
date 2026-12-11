@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Multipole field lab</title>
+<title>domebase/sketch/bucket</title>
+<link rel="stylesheet" href="../corner.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -106,6 +107,7 @@ body.clean #show{display:block}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:center;padding:4px 0}
 .mrow input[type=range]{grid-column:1/3}
 .mrow .x{grid-column:3;grid-row:1}
+.mrow .learn{grid-column:3;grid-row:2;padding:0;min-width:0}
 .mrow.trig{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px}
 .btn.small{min-height:36px;font-size:13px}
 .hold{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #444;background:#161616;color:var(--ink);font:500 13px "Jost",system-ui,sans-serif;cursor:pointer;touch-action:none;user-select:none}
@@ -139,15 +141,11 @@ body.clean #sceneBar{display:none}
 #beatDot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#333;margin-left:8px;vertical-align:middle}
 #beatDot.hit{background:var(--acc)}
 .warn{color:#b0892a;font-size:12px;margin:6px 0 0}
-.crumb{position:fixed;left:0;top:0;z-index:8;margin:0;padding:9px 12px;background:#000}
-.crumb h1{margin:0;font:700 16px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;color:#fff}
-.crumb a{color:#fff;text-decoration:none}
-.crumb a:hover{text-decoration:underline;text-underline-offset:3px}
 body.clean .crumb{display:none}
 </style>
 </head>
 <body>
-<header class="crumb"><h1><a href="../../">domebase</a>/<a href="../">lab</a>/multipole field lab</h1></header>
+<header class="crumb" data-fs=""><h1><a href="../../">domebase</a>/<a href="../">sketch</a>/bucket</h1></header>
 <div id="stage"><div id="wrap"><canvas id="view"></canvas></div></div>
 
 <div id="sceneBar" hidden><button class="sbb" id="scenePrevBar" aria-label="Previous scene">‹</button><button class="sbn" id="sceneName" aria-label="Open scenes"></button><button class="sbb" id="scenePlayBar" aria-label="Play slideshow">▶</button><button class="sbb" id="sceneNextBar" aria-label="Next scene">›</button></div>
@@ -434,12 +432,24 @@ async function startMidi() {
     status('MIDI is blocked here. Open the page as a file in desktop Chrome to use it, or use the on-screen deck and keys 1–8.');
   }
 }
+// MIDI CCs as mapping sources: the latest value of every CC (any channel), the CCs seen so far, and the row waiting to learn one
+const MIDI_CC = new Float32Array(128), CC_SEEN = new Set();
+let ccLearn = null;   // { id, i } of the mapping row whose Learn is armed
+const ccInUse = n => Object.values(S.L).some(l => (l.maps || []).some(m => m.src === 'cc' + n));
 function onMidi(m) {
   const [st, d1, d2] = m.data, cmd = st & 0xf0, on = cmd === 0x90 && d2 > 0, off = cmd === 0x80 || (cmd === 0x90 && d2 === 0);
   if (on) noteOn(d1, d2);
   else if (off) noteOff(d1);
   else if (cmd === 0xB0) {
-    const v = d2 / 127;
+    const v = d2 / 127, isNew = !CC_SEEN.has(d1);
+    MIDI_CC[d1] = v; CC_SEEN.add(d1);
+    if (ccLearn) {
+      const l = S.L[ccLearn.id], mp = l && l.maps[ccLearn.i];
+      if (mp) { mp.src = 'cc' + d1; status(`Learned MIDI CC ${d1} → ${LDEF[ccLearn.id].name}.`); }
+      ccLearn = null; buildLayerList(); return;
+    }
+    if (isNew && RT.openLayer) buildLayerList();      // let the open layer's source lists show the new CC
+    if (ccInUse(d1)) return;                          // a layer mapping owns this CC: skip its built-in global
     if (d1 === 1) S.L.charges.swirl = v * 2; else if (d1 === 74) { S.fish = v; lensKey = ''; } else if (d1 === 71) S.trail = v * .95; else if (d1 === 7) S.speed = v * 3; else return;
     syncSliders();
   } else if (cmd === 0xE0) bend = ((d2 << 7 | d1) - 8192) / 8192;
@@ -1841,7 +1851,13 @@ view.addEventListener('pointerleave', () => { if (!PTR.size) probe = null; });
 // =============== behaviours: per-layer reactivity, mappings, beat triggers; the global strobe ===============
 const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SRC = { bass:'Bass', mid:'Mid', high:'High', level:'Level', beat:'Beat pulse', lfoS:'Slow wave (8 s)', lfoF:'Fast wave (1 beat)', sh:'Random per beat',
-  touch:'Touching (held)', touchX:'Touch: left ↔ right', touchY:'Touch: back ↔ front', touchR:'Touch: centre ↔ edge', touchSp:'Touch: speed' };
+  touch:'Touching (held)', touchX:'Touch: left ↔ right', touchY:'Touch: back ↔ front', touchR:'Touch: centre ↔ edge', touchSp:'Touch: speed', bend:'MIDI pitch bend' };
+// the source list for one row: the fixed sources, then every CC seen so far plus the row's own CC
+function srcOpts(cur) {
+  const ccs = new Set(CC_SEEN); if (/^cc\d+$/.test(cur)) ccs.add(+cur.slice(2));
+  const o = { ...SRC }; [...ccs].sort((a, b) => a - b).forEach(n => o['cc' + n] = 'MIDI CC ' + n);
+  return o;
+}
 const RT = { touch: { x: .5, y: .5, down: 0, downT: 0, sp: 0, spT: 0 }, pop: {}, blink: {}, lhold: {}, gsHold: {}, gsShot: {}, lastShot: 0, lastWave: -1, lastAuto: -1, openLayer: null, kscatter: 0, flock: 0, fishDart: 0, ripples: [], word: 0, tunnel: [], beatEnv: 0, sh: Math.random(), beats: 0, boom: 0, nextClock: 0, taps: [] };
 const TW = {};
 // every numeric setting a layer exposes: [key, label, min, max, step]
@@ -1861,7 +1877,9 @@ function srcVal(k, now) {
     case 'touchR': return Math.min(1, Math.hypot(RT.touch.x - .5, RT.touch.y - .5) * 2); case 'touchSp': return RT.touch.sp;
     case 'lfoS': return .5 + .5 * Math.sin(now / 1000 * TAU / 8);
     case 'lfoF': return .5 + .5 * Math.sin(now / 1000 * TAU * S.bpm / 60);
+    case 'bend': return .5 + .5 * bend;
   }
+  if (k.startsWith('cc')) return MIDI_CC[+k.slice(2)] || 0;
   return 0;
 }
 // the settings each layer is drawn with this frame: its own values, plus reactivity, mappings and pops
@@ -2118,8 +2136,9 @@ function layerSettings(d) {
   // behaviour
   const pOpts = Object.fromEntries(P.map(([k, lab]) => [k, lab]));
   h += `<div class="sub">Behaviour</div>` + ((l.maps || []).length ? `<p class="note" style="margin:0 0 6px">Each row: source → setting, slider = how much (left = inverted).</p>` : `<p class="note" style="margin:0 0 6px">No mappings: this layer ignores sound.</p>`);
-  h += (l.maps || []).map((m, i) => `<div class="mrow" data-lmap="${id}:${i}"><select data-k="src" aria-label="Source">${opts(SRC, m.src)}</select><select data-k="param" aria-label="Setting">${opts(pOpts, m.param)}</select>
-    <input type="range" min="-1" max="1" step=".05" value="${m.amt}" data-k="amt" aria-label="Amount"><button class="x" data-lmapdel="${id}:${i}" aria-label="Remove mapping">×</button></div>`).join('');
+  h += (l.maps || []).map((m, i) => `<div class="mrow" data-lmap="${id}:${i}"><select data-k="src" aria-label="Source">${opts(srcOpts(m.src), m.src)}</select><select data-k="param" aria-label="Setting">${opts(pOpts, m.param)}</select>
+    <input type="range" min="-1" max="1" step=".05" value="${m.amt}" data-k="amt" aria-label="Amount"><button class="x" data-lmapdel="${id}:${i}" aria-label="Remove mapping">×</button>
+    <button class="learn${ccLearn && ccLearn.id === id && ccLearn.i === i ? ' on' : ''}" data-lmaplearn="${id}:${i}" aria-pressed="${!!(ccLearn && ccLearn.id === id && ccLearn.i === i)}" title="Turn a MIDI knob to map it here">Learn</button></div>`).join('');
   h += (l.trigs || []).map((t, i) => `<div class="mrow trig" data-ltrig="${id}:${i}"><select data-k="every" aria-label="Every N beats">${[1, 2, 4, 8, 16, 32, 64].map(n => `<option value="${n}"${n === t.every ? ' selected' : ''}>Every ${n} beat${n > 1 ? 's' : ''}</option>`).join('')}<option value="-1"${t.every === -1 ? ' selected' : ''}>On tap</option></select>
     <select data-k="act" aria-label="Action">${opts(layerActs(d), t.act)}</select><button class="x" data-ltrigdel="${id}:${i}" aria-label="Remove trigger">×</button></div>`).join('');
   h += `<div class="chips"><button class="btn small" data-lmapadd="${id}">+ Mapping</button><button class="btn small" data-ltrigadd="${id}">+ Beat trigger</button></div>`;
@@ -2186,7 +2205,14 @@ panel.addEventListener('click', e => {
   else if (D.lchoice) { const [id, k, v] = D.lchoice.split(':'); S.L[id][k] = v; if (k === 'count') pinned = {}; if (k === 'preset') ['col1', 'col2', 'col3', 'col4'].forEach(c => S.L[id][c] = ''); buildLayerList(); }
   else if (D.lchip) { const [id, k] = D.lchip.split(':'); S.L[id][k] = S.L[id][k] ? 0 : 1; b.setAttribute('aria-pressed', !!S.L[id][k]); }
   else if (D.lmapadd) { const d = LDEF[D.lmapadd]; S.L[d.id].maps.push({ src: 'beat', param: layerParams(d)[1] ? layerParams(d)[1][0] : 'opacity', amt: .5 }); buildLayerList(); }
-  else if (D.lmapdel) { const [id, i] = D.lmapdel.split(':'); S.L[id].maps.splice(+i, 1); buildLayerList(); }
+  else if (D.lmapdel) { const [id, i] = D.lmapdel.split(':'); S.L[id].maps.splice(+i, 1); ccLearn = null; buildLayerList(); }
+  else if (D.lmaplearn) {
+    const [id, i] = D.lmaplearn.split(':'), same = ccLearn && ccLearn.id === id && ccLearn.i === +i;
+    ccLearn = same ? null : { id, i: +i };
+    if (ccLearn) ($('midi').classList.contains('live') ? Promise.resolve() : startMidi()).then(() => { if (ccLearn && $('midi').classList.contains('live')) status('Learn: turn a knob or fader on your MIDI controller.'); });
+    else status('Learn cancelled.');
+    buildLayerList();
+  }
   else if (D.ltrigadd) { S.L[D.ltrigadd].trigs.push({ every: 4, act: 'pop' }); buildLayerList(); }
   else if (D.ltrigdel) { const [id, i] = D.ltrigdel.split(':'); S.L[id].trigs.splice(+i, 1); buildLayerList(); }
   else if (D.gslatch) { S.gs.invert.latch = S.gs.invert.latch ? 0 : 1; b.setAttribute('aria-pressed', !!S.gs.invert.latch); }
@@ -2248,5 +2274,6 @@ resize();
 requestAnimationFrame(tick);
 }
 </script>
+<script src="../corner.js"></script>
 </body>
 </html>

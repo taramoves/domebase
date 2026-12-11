@@ -1,9 +1,75 @@
 {
   "redirects": [
-    { "source": "/lab/dome-diagram", "destination": "/lab/floorplan/", "permanent": true },
-    { "source": "/lab/dome-diagram/(.*)", "destination": "/lab/floorplan/", "permanent": true },
-    { "source": "/sketch/bach", "destination": "/sketch/jamdome/", "permanent": false },
-    { "source": "/sketch/bach/(.*)", "destination": "/sketch/jamdome/", "permanent": false }
+    {
+      "source": "/lab/dome-diagram",
+      "destination": "/lab/floorplan/",
+      "permanent": true
+    },
+    {
+      "source": "/lab/dome-diagram/(.*)",
+      "destination": "/lab/floorplan/",
+      "permanent": true
+    },
+    {
+      "source": "/sketch/bach",
+      "destination": "/sketch/jam/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/bach/(.*)",
+      "destination": "/sketch/jam/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/jamdome",
+      "destination": "/sketch/jam/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/jamdome/(.*)",
+      "destination": "/sketch/jam/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/multipole",
+      "destination": "/sketch/bucket/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/multipole/(.*)",
+      "destination": "/sketch/bucket/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/concentric",
+      "destination": "/sketch/avloopers/?player=concentric",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/concentric/(.*)",
+      "destination": "/sketch/avloopers/?player=concentric",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/pinball",
+      "destination": "/sketch/avloopers/?player=pinball",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/pinball/(.*)",
+      "destination": "/sketch/avloopers/?player=pinball",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/spiral",
+      "destination": "/sketch/avloopers/?player=azimuth",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/spiral/(.*)",
+      "destination": "/sketch/avloopers/?player=azimuth",
+      "permanent": false
+    }
   ],
   "outputDirectory": "dist",
   "buildCommand": null,
