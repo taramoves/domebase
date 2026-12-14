@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>domebase/sketch/triadische ballet</title>
 <link rel="stylesheet" href="../corner.css">
-<meta name="claude:search" content="A full staged performance of the Triadic Ballet in 3D: twelve dances in three acts (yellow, pink, black) with rigged costume figures tracing geometric floor patterns, accompanied by Bach's Partita No. 4 played live on a synthesized mechanical organ. Printed as flat inks on paper, with optional risograph halftone dots (each costume section in its own ink with light and shadow as flat tones, up to five chosen inks, paper fibres, mottled ink, boiled outlines and misregistration), rendered as a 180-degree domemaster fisheye from a five-camera rig inside a hemisphere dome with a circular floor. Viewers press play, jump between scenes or movements, orbit the stage, or turn on live pose so people in front of a camera control the dancers. Bauhaus theatre with colour-field backdrops and scene title cards.">
+<meta name="claude:search" content="A full staged performance of the Triadic Ballet in 3D: twelve dances in three acts (yellow, pink, black) with rigged costume figures tracing geometric floor patterns, accompanied by Bach's Partita No. 4 played live on a synthesized mechanical organ. Printed as flat inks on paper, with optional risograph halftone dots (each costume section in its own ink with light and shadow as flat tones, up to five chosen inks, paper fibres, mottled ink, boiled outlines and misregistration), rendered as a 180-degree domemaster fisheye from a five-camera rig standing in an endless field of the act colour, where the sets rise and fold away in turn: a yellow cube seen corner-on that opens out and folds back, a white square rounding into a circle, a black floor grid, a wire lattice, a white hoop, a pink staircase under white lines rising into the sky, a white spiral that draws and unwinds itself, and a grey and white chequerboard. Dancers step out from behind a cube at the viewer's back and arc round into view. Viewers press play, jump between scenes or movements, orbit the stage, or turn on live pose so people in front of a camera control the dancers. Bauhaus theatre with colour-field backdrops and scene title cards.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a 1920s Bauhaus stage programme: spare, exact, theatrical
-   IDEA: the theatre itself: proscenium stage, act-coloured backdrop, a printed programme strip below
-   PICTURE: the domemaster fisheye circle of a dome theatre; dancers enter from the dome's edge
+   IDEA: no stage: an endless field of the act colour, with Schlemmer's sets rising out of it and folding away, scene by scene
+   PICTURE: the domemaster fisheye circle; dancers come from a cube behind the viewer and arc into view at the dome's edge
    COLOUR and TYPE: the acts' own fields (lemon, rose, black), near-black chrome; Jost
    LAYOUT: stage full-bleed, title card centred low, controls and programme timeline along the bottom */
 :root{color-scheme:dark;--ink:#f3f0e8;--dim:rgba(243,240,232,.66);--chrome:#0d0d0f;--line:rgba(243,240,232,.2);--y:#f3cf3a;--p:#efb6c4;--k:#2a2a30}
@@ -132,6 +132,7 @@ body.clean.idle,body.clean.idle canvas{cursor:none}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 {
 function makeLib(THREE) {
   const PI = Math.PI;
@@ -914,7 +915,11 @@ const MOV = MUS.movements;
 const circle = (f0, f1, n, r, a0, cx = 0, cz = 0, dir = 1) => Array.from({ length: n + 1 }, (_, i) => [f0 + (f1 - f0) * i / n, cx + Math.sin(a0 + dir * i / n * PI * 2) * r, cz + Math.cos(a0 + dir * i / n * PI * 2) * r * 0.75]);
 const spiral = (f0, f1, n, r0, r1, a0, turns, cx = 0, cz = 0) => Array.from({ length: n + 1 }, (_, i) => { const u = i / n, r = r0 + (r1 - r0) * u, a = a0 + u * turns * PI * 2; return [f0 + (f1 - f0) * u, cx + Math.sin(a) * r, cz + Math.cos(a) * r * 0.75]; });
 const mirror = (k) => k.map(([f, x, z]) => [f, -x, z]);
-const W = 8.6;
+const W = 8.6, OFF = 7, WING = { z: 9.2, s: 2.6 };
+// the white spiral drawn on the black floor (scene IX) and the lane between its arms the Spiral dancer walks
+const SPI = { cx: 0, cz: -0.6, r0: 0.25, r1: 3.0, turns: 4 }; SPI.th = SPI.turns * PI * 2; SPI.pitch = (SPI.r1 - SPI.r0) / SPI.turns;
+const spiAt = (th, off = 0) => { const r = SPI.r0 + (SPI.r1 - SPI.r0) * th / SPI.th + off; return [SPI.cx + r * Math.sin(th), SPI.cz + r * Math.cos(th)]; };
+const lane = (f0, f1, th0, th1, n) => Array.from({ length: n + 1 }, (_, i) => [f0 + (f1 - f0) * i / n, ...spiAt(th0 + (th1 - th0) * i / n, SPI.pitch / 2)]);
 const SCENES = [
   { act: 'yellow', n: 1, t0: 0, t1: 150, cast: [{ id: 'rundrock', k: [[0, -W, 0.8], [0.1, -1.5, 0.8], [0.16, -1.5, 0.8], [0.24, 0, 0], [0.32, 0, 0], [0.4, 1.8, -1.1], [0.46, -1.8, -1.1], [0.52, -1.8, 1.2], [0.58, 1.8, 1.2], [0.64, 1.8, -1.1], [0.7, 0, 0], [0.86, 0, 0], [1, W, 0]] }] },
   { act: 'yellow', n: 2, t0: 150, t1: 388.334, cast: [
@@ -924,8 +929,11 @@ const SCENES = [
     { id: 'gelb3', k: [[0, -W, 1], [0.12, -0.5, 1], [0.2, -0.5, 1], ...circle(0.22, 0.62, 10, 1.2, -0.4, 0, 0.2), [0.7, -1.6, -1], [0.8, -1.6, 1], [0.88, -1.6, 1], [1, -W, 1]] },
     { id: 'ballon', k: mirror([[0, -W, 1], [0.12, -0.5, 1], [0.2, -0.5, 1], ...circle(0.22, 0.62, 10, 1.2, -0.4, 0, 0.2, -1), [0.7, -1.6, -1], [0.8, -1.6, 1], [0.88, -1.6, 1], [1, -W, 1]]) }] },
   { act: 'yellow', n: 4, f0: 1 / 3, f1: 2 / 3, mv: 1, cast: [{ id: 'kugelhaende', k: [[0, -W, -1.1], [0.1, -2, -1.1], [0.18, -2, 1.2], [0.26, -0.7, -1.1], [0.34, 0.7, 1.2], [0.42, 2, -1.1], [0.5, 2, 1.2], [0.58, 2, 1.2], [0.66, 0, 0], [0.8, 0, 0], [0.88, 0, 1.4], [1, W, 1.4]] }] },
-  { act: 'yellow', n: 5, f0: 2 / 3, mv: 1, cast: [{ id: 'harlekin', k: [[0, W, 1.2], [0.08, 2, 1.2], [0.16, -2, -1.1], [0.24, -2, 1.2], [0.32, 2, -1.1], ...circle(0.38, 0.58, 8, 0.8, 0), [0.64, -1.5, 0.5], [0.7, 1.5, 0.5], [0.76, 0, 1.5], [0.9, 0, 1.5], [1, -W, 1.5]] }] },
-  { act: 'pink', n: 6, mv: 2, f1: 0.5, cast: [{ id: 'rosa6', k: [[0, -W, 0], [0.08, -2, 0], ...circle(0.1, 0.5, 14, 2, -PI / 2), ...spiral(0.5, 0.78, 12, 2, 0.05, -PI / 2, 1.5), [0.92, 0, 0], [1, W, 0]] }] },
+  // the Harlequin and the 4x4x2 wire lattice (x -1.4..1.4, z -1.9..-0.5): in front of it, beside it, behind it, beside it, in front
+  { act: 'yellow', n: 5, f0: 2 / 3, mv: 1, cast: [{ id: 'harlekin', k: [[0, W, 1.2], [0.1, 0, 0.3], [0.2, 0, 0.3], [0.25, 1.9, -0.1], [0.3, 2.2, -1.2], [0.37, 2.2, -1.2],
+    [0.42, 1.5, -2.7], [0.46, 0, -2.8], [0.53, 0, -2.8], [0.58, -1.5, -2.7], [0.62, -2.2, -1.2], [0.68, -2.2, -1.2], [0.73, -1.6, 0.1], [0.76, 0, 0.55], ...circle(0.78, 0.88, 8, 0.6, PI, 0, 1.0), [0.92, 0, 0.55], [1, -W, 1.5]] }] },
+  // the pink dancer in the white hoop (standing in the x-y plane at z = 0): in it, stepping out in front, through it to the back, and back in
+  { act: 'pink', n: 6, mv: 2, f1: 0.5, cast: [{ id: 'rosa6', k: [[0, -W, 0], [0.12, 0, 0.1], [0.3, 0, 0.1], [0.38, 0, 1.3], [0.44, 0, 1.3], [0.54, 0, -1.2], [0.6, 0, -1.2], [0.68, 0, 0.1], [0.9, 0, 0.1], [1, W, 0]] }] },
   { act: 'pink', n: 7, mv: 2, f0: 0.5, t1: 1349.384, cast: [
     { id: 'taenzerin', k: [[0, W, 0.4], [0.1, 1.4, 0.4], [0.2, 1.4, 0.4], ...circle(0.22, 0.6, 12, 1.3, PI / 2, 0, 0.3), [0.66, 0, 0.3], [0.86, 0, 0.3], [1, W, 0.3]] },
     { id: 'bajazzo', k: [[0, -W, 0.4], [0.12, -1.4, 0.4], [0.2, -1.4, 0.4], ...circle(0.22, 0.6, 12, 1.3, -PI / 2, 0, 0.3), ...circle(0.64, 0.86, 8, 1.1, -PI / 2, 0, 0.3, -1), [1, W - 0.9, 0.3]] }] },
@@ -933,7 +941,7 @@ const SCENES = [
     const tri = (f0, f1, n, r, a, dir) => Array.from({ length: n + 1 }, (_, j) => { const u = j / n, ang = a + dir * u * PI * 2; return [f0 + (f1 - f0) * u, Math.sin(ang) * r, 0.1 + Math.cos(ang) * r * 0.75]; });
     return { id: ids[i], k: [[0, -W - i * 0.9, 1], [0.1, -1.3 + i * 1.3, 1], [0.13, Math.sin(a0) * 1.3, 0.1 + Math.cos(a0) * 0.98], ...tri(0.15, 0.5, 12, 1.3, a0, 1),
       [0.55, -1.4 + i * 1.4, -1.1], [0.7, -1.4 + i * 1.4, 1.2], [0.78, -1.4 + i * 1.4, 1.2], ...tri(0.8, 0.92, 6, 1.3, a0 + PI, -1), [1, [W, -W, 0][i], [0.5, 0.5, -3.5][i]]] }; }) },
-  { act: 'black', n: 9, t0: 1604.939, t1: 1685.891, cast: [{ id: 'spirale', k: [[0, -W, -1], [0.1, -1.5, -1], ...spiral(0.14, 0.58, 12, 0.3, 2, 0, 1.75), ...spiral(0.6, 0.85, 8, 2, 0.1, PI * 1.5, -1), [0.9, 0, 0], [1, W, 0]] }] },
+  { act: 'black', n: 9, t0: 1604.939, t1: 1685.891, cast: [{ id: 'spirale', k: [[0, -W, -1], ...lane(0.14, 0.56, SPI.th, PI * 0.5, 32), [0.6, ...spiAt(PI * 0.5, SPI.pitch / 2)], ...lane(0.62, 0.88, PI * 0.5, SPI.th, 26), [1, W, 0]] }] },
   { act: 'black', n: 10, t0: 1685.891, f1: 1 / 3, mv: 6, cast: [
     { id: 'scheiben', front: true, k: [[0, -W, -0.8], [0.1, -1.5, -0.8], [0.3, 1.5, -0.8], [0.38, 1.5, -0.8], [0.55, -1.5, 0.8], [0.62, -1.5, 0.8], [0.75, -0.7, 0], [0.88, -0.7, 0], [1, -W, 0]] },
     { id: 'scheiben2', front: true, k: [[0, W, 0.8], [0.1, 1.5, 0.8], [0.3, -1.5, 0.8], [0.38, -1.5, 0.8], [0.55, 1.5, -0.8], [0.62, 1.5, -0.8], [0.75, 0.7, 0], [0.88, 0.7, 0], [1, W, 0]] }] },
@@ -952,20 +960,45 @@ for (const s of SCENES) {
   s.t0 = snap(s.t0); s.t1 = s.n === 12 ? END : snap(s.t1);
   s.names = [...new Set(s.cast.map((c) => byId[c.id.replace(/2$/, '')].name))];
   s.music = MOV.filter((m, i) => m.t < s.t1 && (MOV[i + 1] ? MOV[i + 1].t : END) > s.t0).map((m) => m.name).join(' · ');
-  for (const c of s.cast) c.keys = c.k.map(([f, x, z]) => [f === 0 || f === 1 ? s.t0 + f * (s.t1 - s.t0) : snap(s.t0 + f * (s.t1 - s.t0)), x, z]);
+  for (const c of s.cast) { c.keys = c.k.map(([f, x, z]) => [f === 0 || f === 1 ? s.t0 + f * (s.t1 - s.t0) : snap(s.t0 + f * (s.t1 - s.t0)), x, z]); c.path = buildPath(offstage(c.keys)); }
 }
-const ease = (u) => u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
-function place(keys, t, front) {
-  let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= t) i++;
-  const [ta, xa, za] = keys[i], [tb, xb, zb] = keys[i + 1], D = Math.max(1e-3, tb - ta), u = Math.min(1, Math.max(0, (t - ta) / D));
-  const moving = Math.hypot(xb - xa, zb - za) > 1e-3, e = ease(u), x = xa + (xb - xa) * e, z = za + (zb - za) * e;
+// ---------- the wings: a cube behind the viewer, the colour of the space; dancers step out from behind it and arc past the viewer's side ----------
+// a key at |x| >= OFF means "in the wings": entering, the dancer starts hidden behind the cube; leaving, they walk back round to it
+function offstage(keys) {
+  const out = [];
+  keys.forEach(([t, x, z], i) => {
+    if (Math.abs(x) < OFF) { out.push([t, x, z]); return; }
+    const s = Math.sign(x), hide = [t, s * 0.5, WING.z + 2.2 + Math.max(0, Math.abs(x) - W)];
+    const via = [[null, s * 1.9, WING.z + 1.7], [null, s * 2.5, WING.z - 1], [null, s * 2.6, 4.3]];
+    if (i === 0) out.push(hide, ...via); else out.push(...via.reverse(), hide);
+  });
+  return out;
+}
+// consecutive moving keys become one smooth curve, walked at an even pace with soft starts and stops; dancers only halt where the plan holds still
+function buildPath(pts) {
+  const runs = [], same = (a, b) => Math.hypot(b[1] - a[1], b[2] - a[2]) < 1e-3;
+  for (let i = 0; i < pts.length - 1;) {
+    if (same(pts[i], pts[i + 1])) { runs.push({ t0: pts[i][0], t1: pts[i + 1][0], hold: [pts[i][1], pts[i][2]] }); i++; continue; }
+    let j = i; while (j < pts.length - 1 && !same(pts[j], pts[j + 1])) j++;
+    const curve = new THREE.CatmullRomCurve3(pts.slice(i, j + 1).map((p) => new THREE.Vector3(p[1], 0, p[2])), false, 'centripetal');
+    curve.arcLengthDivisions = 60 * (j - i + 1);
+    runs.push({ t0: pts[i][0], t1: pts[j][0], curve, L: curve.getLength() }); i = j;
+  }
+  return runs;
+}
+const _p3 = new THREE.Vector3(), _t3 = new THREE.Vector3();
+function place(path, t, front) {
+  let r = path[0]; for (const q of path) { if (t >= q.t0) r = q; else break; }
+  if (r.hold) return { x: r.hold[0], z: r.hold[1], yaw: 0 };
+  const T = Math.max(1e-3, r.t1 - r.t0), tau = Math.min(T, Math.max(0, t - r.t0)), rp = Math.min(1.8, T / 3), v = r.L / (T - rp);
+  const s = tau < rp ? v * tau * tau / (2 * rp) : tau > T - rp ? r.L - v * (T - tau) ** 2 / (2 * rp) : v * (tau - rp / 2);
+  const u = Math.min(1, Math.max(0, s / r.L)); r.curve.getPointAt(u, _p3); r.curve.getTangentAt(u, _t3);
   let yaw = 0;
-  if (moving && !front) { const ty = Math.atan2(xb - xa, zb - za), ramp = Math.min(0.8, D / 3), w = Math.min(1, (t - ta) / ramp, (tb - t) / ramp);
-    yaw = ty * Math.max(0, Math.min(1, w * w * (3 - 2 * w))); if (Math.abs(ty) > PI * 0.999) yaw = ty * Math.max(0, w); }
-  return { x, z, yaw };
+  if (!front) { const w = Math.min(1, tau / rp, (T - tau) / rp); yaw = Math.atan2(_t3.x, _t3.z) * w * w * (3 - 2 * w); }
+  return { x: _p3.x, z: _p3.z, yaw };
 }
 
-// ---------- dome stage: a circular floor under a large hemisphere ----------
+// ---------- the space: an endless field of the act colour, and the set pieces that rise out of it and sink back ----------
 const R = 9.5;
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -977,23 +1010,191 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.2));
 const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 12, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 30 }); key.shadow.bias = -0.0005; scene.add(key);
 const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(-4, 6, -6); scene.add(fill);
-const floorM = new THREE.MeshStandardMaterial({ roughness: 0.85 }), wallM = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
-const BG = []; const flatOf = (litMat, tag) => { const m = new THREE.MeshBasicMaterial({ side: litMat.side }); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 0.0;'); }; m.userData = { tag, region: Math.random() }; return m; };
-const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 128), floorM); floor.rotation.x = -PI / 2; floor.receiveShadow = true; scene.add(floor); BG.push({ mesh: floor, lit: floorM, flat: flatOf(floorM, 'floor') });
-const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 48, 0, PI * 2, 0, PI / 2), wallM); scene.add(dome); BG.push({ mesh: dome, lit: wallM, flat: flatOf(wallM, 'wall') });
-const lineM = new THREE.MeshBasicMaterial({ color: 0x000000 });
-for (const r of [2, 4, 6, 8]) { const g = new THREE.RingGeometry(r - 0.02, r + 0.02, 128); const m = new THREE.Mesh(g, lineM); m.rotation.x = -PI / 2; m.position.y = 0.003; scene.add(m); BG.push({ mesh: m, lit: lineM, flat: null }); }
-for (const a of [0, PI / 2]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.04, R * 2), lineM); m.rotation.set(-PI / 2, 0, a); m.position.y = 0.003; scene.add(m); BG.push({ mesh: m, lit: lineM, flat: null }); }
-const springM = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
-const bgOnly = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 0.0;'); }; };
-[floorM, wallM, lineM, springM].forEach(bgOnly);
-const spring = new THREE.Mesh(new THREE.TorusGeometry(R - 0.02, 0.03, 8, 160), springM); spring.rotation.x = PI / 2; spring.position.y = 0.02; scene.add(spring); BG.push({ mesh: spring, lit: springM, flat: null });
-const lineF = flatOf(lineM, 'line'); for (const g of BG) if (!g.flat) g.flat = lineF;
+// light in the cube is a little uneven so its walls and corners read: a low wash from the left gives each wall its own tone,
+// and a far lamp high behind the viewer (above the ceiling, which it cannot light) fades gently across the walls
+const wash = new THREE.DirectionalLight(0xfff6e6, 0); wash.position.set(-5, 2.5, 2); scene.add(wash);
+const lamp = new THREE.PointLight(0xfff4e0, 0, 0, 2); lamp.position.set(0, 12, 9); scene.add(lamp);
+// the horizon dissolves into the act colour: fog of the same colour as the sky
+scene.fog = new THREE.Fog(0xf3cf3a, 18, 70);
+const SPACE = { yellow: new THREE.Color(0xf3cf3a), pink: new THREE.Color(0xefb6c4), black: new THREE.Color(0x060607) };
+const GROUND_K = 0.86; // the lit ground is brighter than its colour: darken it so it meets the sky without a seam
+const WHITE = new THREE.Color(0xf6f3ec), INK = new THREE.Color(0x141414);
+// every surface of the set has a lit material and a flat one for the print pass; the flat one's colour follows src each frame
+const BG = [];
+const flatOf = (litMat, tag, side) => { const m = new THREE.MeshBasicMaterial({ side: side ?? litMat.side, fog: false }); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 0.0;'); }; m.userData = { tag, region: Math.random() }; return m; };
+const bgDone = new Set();
+// the set writes alpha 0 in the print passes (that is how the print tells dancers from scenery) and alpha 1 when shown as it is
+const BGA = { value: 0 };
+const bgOnly = (m) => { if (bgDone.has(m)) return; bgDone.add(m); m.onBeforeCompile = (s) => { s.uniforms.bgA = BGA; s.fragmentShader = 'uniform float bgA;\n' + s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = bgA;'); }; };
+function setPiece(mesh, flat, src, parent = scene) { bgOnly(mesh.material); parent.add(mesh); const e = { mesh, lit: mesh.material, flat, src: src || mesh.material.color }; BG.push(e); return e; }
+const ramp = (t, a, b) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+const clamp01 = (u) => Math.min(1, Math.max(0, u));
+// straight bars along line segments, merged into one geometry (linework of the set)
+function bars(segs, w) {
+  return mergeGeometries(segs.map(([a, b]) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B), vert = Math.abs(B.y - A.y) > 0.9 * L;
+    const g = new THREE.BoxGeometry(w, w, L + w), m = new THREE.Matrix4().lookAt(A, B, new THREE.Vector3(vert ? 1 : 0, vert ? 0 : 1, 0));
+    m.setPosition(A.clone().add(B).multiplyScalar(0.5)); return g.applyMatrix4(m); }));
+}
+const edgeSegs = (g) => { const p = new THREE.EdgesGeometry(g, 20).attributes.position, out = [];
+  for (let i = 0; i < p.count; i += 2) out.push([[p.getX(i), p.getY(i), p.getZ(i)], [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]]); return out; };
+
+// sky, ground and the wings cube share one flat region, so the print pass draws no horizon line and no outline round the cube
+const skyM = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false });
+const groundM = new THREE.MeshLambertMaterial(); // diffuse only: no sheen, so the floor meets the sky without a horizon
+const spaceF = flatOf(groundM, 'space', THREE.DoubleSide);
+setPiece(new THREE.Mesh(new THREE.SphereGeometry(160, 48, 24), skyM), spaceF, skyM.color);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 96), groundM); ground.rotation.x = -PI / 2; ground.receiveShadow = true; setPiece(ground, spaceF, skyM.color);
+const wingM = new THREE.MeshLambertMaterial();
+const wings = new THREE.Mesh(new THREE.BoxGeometry(WING.s, WING.s, WING.s), wingM); wings.position.set(0, WING.s / 2, WING.z); wings.receiveShadow = true; setPiece(wings, spaceF, skyM.color);
+
+// the yellow cube, turned so the viewer faces one of its corners; walls hinge at the floor so they can lie flat and fold back up
+const ROOM_A = 8.5, ROOM_H = 7;
+const roomG = new THREE.Group(); roomG.position.set(0, 0, 2); roomG.rotation.y = PI / 4; scene.add(roomG);
+const roomM = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+const walls = [];
+for (let k = 0; k < 4; k++) {
+  const piv = new THREE.Group(); piv.rotation.y = k * PI / 2; roomG.add(piv);
+  const hinge = new THREE.Group(); hinge.position.z = -ROOM_A; piv.add(hinge);
+  const g = new THREE.PlaneGeometry(2 * ROOM_A, ROOM_H); g.translate(0, ROOM_H / 2, 0);
+  const m = new THREE.Mesh(g, roomM); m.receiveShadow = true;
+  const e = setPiece(m, null, roomM.color, hinge); e.own = flatOf(roomM, 'wall'); e.flat = e.own; walls.push({ hinge, mesh: m, e });
+}
+const ceilM = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(2 * ROOM_A, 2 * ROOM_A), ceilM); ceil.rotation.x = -PI / 2;
+const ceilE = setPiece(ceil, null, ceilM.color, roomG); ceilE.own = flatOf(ceilM, 'ceil'); ceilE.flat = ceilE.own;
+
+// black linework: the 6x6 floor grid and the 4x4x2 wire lattice
+const inkM = new THREE.MeshBasicMaterial({ color: INK }), inkF = flatOf(inkM, 'line');
+const grid6 = [];
+for (let i = 0; i <= 6; i++) for (const along of [0, 1]) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(6.04, 0.006, 0.04), inkM); m.position.set(along ? i - 3 : 0, 0.008, along ? 0 : i - 3); if (along) m.rotation.y = PI / 2;
+  setPiece(m, inkF); grid6.push({ m, d: Math.abs(i - 3) + along * 0.5 });
+}
+grid6.sort((a, b) => a.d - b.d);
+const LC = 0.7, latSegs = [];
+for (let a = 0; a <= 4; a++) for (let b = 0; b <= 2; b++) {
+  latSegs.push([[-2 * LC, a * LC, (b - 1) * LC], [2 * LC, a * LC, (b - 1) * LC]]);     // along x
+  latSegs.push([[(a - 2) * LC, 0, (b - 1) * LC], [(a - 2) * LC, 4 * LC, (b - 1) * LC]]); // up
+}
+for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) latSegs.push([[(a - 2) * LC, b * LC, -LC], [(a - 2) * LC, b * LC, LC]]); // front to back
+const lattice = new THREE.Mesh(bars(latSegs, 0.03), inkM);
+lattice.position.set(0, 0, -1.2); lattice.castShadow = true; setPiece(lattice, inkF);
+
+// the white square that rounds into a circle (scene I into II)
+const SQN = 200, sqPos = new Float32Array((SQN + 2) * 3), sqIdx = [];
+for (let k = 1; k <= SQN; k++) sqIdx.push(0, k, k + 1);
+const sqGeo = new THREE.BufferGeometry(); sqGeo.setAttribute('position', new THREE.BufferAttribute(sqPos, 3)); sqGeo.setIndex(sqIdx);
+let sqShape = -1;
+function shapeSquare(m) { if (Math.abs(m - sqShape) < 1e-4) return; sqShape = m;
+  const A = 0.95 + 0.3 * m, e = 2 / (18 - 16 * m); sqPos[1] = A;
+  for (let k = 0; k <= SQN; k++) { const th = k / SQN * PI * 2, c = Math.cos(th), s = Math.sin(th);
+    sqPos[(k + 1) * 3] = A * Math.sign(c) * Math.abs(c) ** e; sqPos[(k + 1) * 3 + 1] = A + A * Math.sign(s) * Math.abs(s) ** e; sqPos[(k + 1) * 3 + 2] = 0; }
+  sqGeo.attributes.position.needsUpdate = true; sqGeo.computeBoundingSphere(); }
+const sqM = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const square = new THREE.Mesh(sqGeo, sqM); square.position.set(0, 0, -3.4); setPiece(square, flatOf(sqM, 'square'));
+
+// the white hoop, standing upright on the floor round the pink dancer
+const hoopM = new THREE.MeshStandardMaterial({ roughness: 0.5 });
+const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.035, 12, 160), hoopM); hoop.castShadow = true; setPiece(hoop, flatOf(hoopM, 'hoop'));
+
+// a short staircase and ramp, pink with white edges, and white lines rising from the floor into the sky behind
+const stairG = new THREE.Group(); stairG.position.set(0.3, 0, -2.3); stairG.scale.setScalar(1.5); scene.add(stairG);
+const stairM = new THREE.MeshLambertMaterial();
+const solids = [];
+for (let i = 0; i < 3; i++) { const h = 0.2 * (i + 1); solids.push(new THREE.BoxGeometry(0.35, h, 1.2).translate(-3.9 + 0.35 * i, h / 2, 0)); }
+solids.push(new THREE.BoxGeometry(2.225, 0.6, 1.2).translate(-1.9125, 0.3, 0));
+const rampShape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(2.4, 0), new THREE.Vector2(0, 0.6)]);
+solids.push(new THREE.ExtrudeGeometry(rampShape, { depth: 1.2, bevelEnabled: false }).translate(-0.8, 0, -0.6));
+const stairs = new THREE.Mesh(mergeGeometries(solids.map((g) => g.index ? g.toNonIndexed() : g)), stairM); stairs.castShadow = true; stairs.receiveShadow = true;
+setPiece(stairs, flatOf(stairM, 'stairs'), null, stairG);
+const edgeM = new THREE.MeshBasicMaterial();
+setPiece(new THREE.Mesh(bars(solids.flatMap(edgeSegs), 0.022), edgeM), flatOf(edgeM, 'edges'), null, stairG);
+const rayM = new THREE.MeshBasicMaterial(), rayF = flatOf(rayM, 'rays'), rays = [];
+for (let i = 0; i < 15; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1, 0.03).translate(0, 0.5, 0), rayM); m.position.set(-0.2 + i * 0.09, 0, -3.6); setPiece(m, rayF); rays.push(m); }
+
+// the white spiral on the black floor, with a long tail running off to the horizon; it draws itself in from the tail and unwinds back out
+const spiPts = [];
+for (let i = 0; i <= 900; i++) spiPts.push(spiAt(i / 900 * SPI.th));
+{ const [ex, ez] = spiPts[spiPts.length - 1], dx = Math.cos(SPI.th), dz = -Math.sin(SPI.th); for (let i = 1; i <= 60; i++) spiPts.push([ex + dx * i * 0.5, ez + dz * i * 0.5]); }
+const spiGeo = new THREE.BufferGeometry(), spiV = [], spiI = [], SW = 0.075;
+spiPts.forEach((p, i) => { const a = spiPts[Math.max(0, i - 1)], b = spiPts[Math.min(spiPts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+  spiV.push(p[0] - dz / L * SW / 2, 0.01, p[1] + dx / L * SW / 2, p[0] + dz / L * SW / 2, 0.01, p[1] - dx / L * SW / 2);
+  if (i) { const o = (i - 1) * 2; spiI.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } });
+spiGeo.setAttribute('position', new THREE.Float32BufferAttribute(spiV, 3)); spiGeo.setIndex(spiI);
+const SPI_SEGS = spiPts.length - 1;
+const spiM = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const spiralLine = new THREE.Mesh(spiGeo, spiM); spiralLine.frustumCulled = false; setPiece(spiralLine, flatOf(spiM, 'spiral'));
+
+// the grey and white chequerboard that rises tile by tile out of the black floor
+const CHK = 10, CS = 0.8, chk = [];
+for (const [ci, col] of [[0, 0x8c8c90], [1, 0xecebe6]]) {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, color: col }), list = [];
+  for (let i = 0; i < CHK; i++) for (let j = 0; j < CHK; j++) if ((i + j) % 2 === ci) { const x = (i - (CHK - 1) / 2) * CS, z = -0.8 + (j - (CHK - 1) / 2) * CS; list.push({ x, z, d: Math.hypot(x, z + 0.8) / (CS * CHK * 0.71) }); }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(CS - 0.04, 0.1, CS - 0.04), mat, list.length); im.receiveShadow = true; im.frustumCulled = false;
+  setPiece(im, flatOf(mat, 'check'), mat.color.clone()); chk.push({ im, list });
+}
+const _mx = new THREE.Matrix4();
+
+// ---------- the set, as a function of the music time (so scrubbing lands on the right picture) ----------
+const ST = SCENES.map((s) => s.t0), CRUSH = 5.2;
+const cSky = new THREE.Color(), cGr = new THREE.Color(), cT = new THREE.Color();
+function setAt(t) {
+  const Y = SPACE.yellow, P = SPACE.pink, K = SPACE.black, c = t - ST[5];
+  // the cube: scale (expands out into the fog), hinge (0 upright, 1 lying flat), wall height and ceiling height as multiples of its own height
+  let on = false, rs = 1, rh = 0, wh = 1, cyr = 1, ceilW = Infinity;
+  if (t < ST[2]) { const u = ramp(t, 6, 24); on = true; rs = 1 + 3 * u; wh = cyr = 1 + 3 * u; }                     // I-II: inside the cube, which opens out to a yellow landscape
+  else if (t < ST[3]) { const u = ramp(t, ST[2], ST[2] + 8); on = u < 1; rs = 4 + 6 * u; wh = cyr = 4; }            // III: it expands to infinite yellow
+  else if (t < ST[4]) { on = true; rh = 1 - ramp(t, ST[3] + 1, ST[3] + 9); cyr = 10 - 9 * ramp(t, ST[3] + 3, ST[3] + 11); } // IV: the floor folds up into the cube again
+  else if (t < ST[5]) { on = true; rs = 1 + 9 * ramp(t, ST[4], ST[4] + 8); }                                          // V: expands again
+  else if (c < CRUSH + 1.5) { on = true; rs = 10; ceilW = c < 4 ? 70 - 66 * ramp(c, 0, 4) : Math.max(0.03, 4 * (1 - ((c - 4) / 1.2) ** 2)); wh = cyr = ceilW / (ROOM_H * rs); } // VI: the ceiling comes down
+  // the act colour: yellow until the ceiling passes the eye, then pink; pink fades to black at IX
+  if (t < ST[5] || (c < CRUSH && ceilW >= 1.5)) cSky.copy(Y);
+  else if (t < ST[8]) cSky.copy(P);
+  else cSky.lerpColors(P, K, ramp(t, ST[8], ST[8] + 3));
+  cGr.copy(t >= ST[5] && c < CRUSH ? Y : cSky).multiplyScalar(GROUND_K);
+  skyM.color.copy(cSky); scene.fog.color.copy(cSky); groundM.color.copy(cGr); wingM.color.copy(cGr);
+  roomG.visible = on; const roomLit = on ? (1 - ramp(rs, 1, 2.5)) * (1 - rh) : 0; wash.intensity = 1.5 * roomLit; lamp.intensity = 90 * roomLit;
+  if (on) {
+    roomG.scale.setScalar(rs);
+    roomM.color.copy(Y).multiplyScalar(GROUND_K); roomM.emissive.copy(Y).multiplyScalar(0.26 * (1 - rh));
+    for (const w of walls) { w.hinge.rotation.x = -rh * PI / 2; w.hinge.position.y = 0.02 * rh; w.mesh.scale.y = Math.max(1e-3, wh); const far = rs > 3.5 || rh > 0.5; w.e.flat = far ? spaceF : w.e.own; w.e.src = far ? skyM.color : roomM.color; }
+    ceil.position.y = ROOM_H * cyr; ceil.visible = ROOM_H * cyr * rs < 75;
+    const under = ROOM_H * cyr * rs > 1.5;
+    ceilM.color.lerpColors(Y, P, ramp(c, CRUSH, CRUSH + 1.5)).multiplyScalar(GROUND_K); ceilM.emissive.copy(Y).multiplyScalar(under ? 0.34 : 0);
+    const cfar = rs > 3.5 && under; ceilE.flat = cfar ? spaceF : ceilE.own; ceilE.src = cfar ? skyM.color : ceilM.color;
+  }
+  // white square, rounding into a circle as the Diver arrives
+  const sq = ramp(t, 8, 18) * (1 - ramp(t, ST[2], ST[2] + 5));
+  square.visible = sq > 0.002; if (square.visible) { sqM.color.lerpColors(cSky, WHITE, sq); shapeSquare(ramp(t, ST[1] - 12, ST[1] - 1)); }
+  // the floor grid draws itself from the middle out, and is drawn back in when the floor folds up
+  const gd = ramp(t, ST[2] + 3, ST[2] + 11) * (1 - ramp(t, ST[3], ST[3] + 4));
+  grid6.forEach((g, k) => { const s = clamp01(gd * 1.6 - k / grid6.length * 0.6); g.m.visible = s > 0.001; g.m.scale.x = Math.max(1e-3, s); });
+  // the lattice rises out of the floor, and sinks before the ceiling falls
+  const lu = ramp(t, ST[4] + 4, ST[4] + 10) * (1 - ramp(t, ST[5] - 6, ST[5] - 1));
+  lattice.visible = lu > 0.001; lattice.position.y = -2.9 * (1 - lu);
+  // the hoop rises after the crush and drops through the floor at VII
+  const hr = ramp(t, ST[5] + CRUSH + 0.5, ST[5] + CRUSH + 4), hf = clamp01((t - ST[6]) / 2.2) ** 2;
+  hoop.visible = hr > 0.001 && hf < 1; hoop.position.set(0, 1.2 - 2.5 * (1 - hr) - 2.6 * hf, 0); hoopM.color.copy(WHITE);
+  // staircase and ramp rise; the white lines grow up into the sky; all of it fades into the pink at VIII
+  const sr = ramp(t, ST[6] + 1.5, ST[6] + 7), sf = ramp(t, ST[7], ST[7] + 5);
+  stairG.visible = sr > 0.001 && sf < 1; stairG.position.y = -1 * (1 - sr);
+  stairM.color.copy(cSky).multiplyScalar(GROUND_K); edgeM.color.lerpColors(WHITE, cGr, sf);
+  rayM.color.lerpColors(WHITE, cSky, sf);
+  rays.forEach((m, k) => { const g = ramp(t, ST[6] + 3 + Math.abs(k - 7) * 0.3, ST[6] + 13 + Math.abs(k - 7) * 0.3); m.visible = g > 0.001 && sf < 1; m.scale.y = Math.max(1e-3, g * g * 45); });
+  // the spiral draws itself in from the horizon (IX) and unwinds back out to it (X)
+  const sp = ramp(t, ST[8] + 2, ST[8] + 14), su = ramp(t, ST[9], ST[9] + 10), from = Math.floor(Math.max(1 - sp, su) * SPI_SEGS);
+  spiralLine.visible = sp > 0 && su < 1; spiGeo.setDrawRange(from * 6, (SPI_SEGS - from) * 6); spiM.color.copy(WHITE);
+  // the chequerboard rises tile by tile from the middle out (XI), and sinks back (XII)
+  const cp = Math.min(ramp(t, ST[10], ST[10] + 7), 1 - ramp(t, ST[11], ST[11] + 7));
+  for (const { im, list } of chk) { im.visible = cp > 0.001; if (!im.visible) continue;
+    list.forEach((p, i) => { const q = clamp01(cp * 2 - p.d); _mx.makeTranslation(p.x, -0.038 - 0.12 * (1 - q * q * (3 - 2 * q)), p.z); im.setMatrixAt(i, _mx); });
+    im.instanceMatrix.needsUpdate = true; }
+}
 
 // ---------- 5-camera cube rig -> 180 degree domemaster fisheye ----------
 const CUBE = 1024;
 const cubeRT = new THREE.WebGLCubeRenderTarget(CUBE, { type: THREE.HalfFloatType, generateMipmaps: false });
-const rig = new THREE.CubeCamera(0.05, 60, cubeRT); scene.add(rig); rig.coordinateSystem = renderer.coordinateSystem; rig.updateCoordinateSystem();
+const rig = new THREE.CubeCamera(0.05, 400, cubeRT); scene.add(rig); rig.coordinateSystem = renderer.coordinateSystem; rig.updateCoordinateSystem();
 const FACES = [0, 1, 2, 4, 5]; // +x, -x, +y (zenith), +z, -z; the floor-facing camera is not needed for a 180 degree dome
 const fishM = new THREE.ShaderMaterial({ uniforms: { env: { value: cubeRT.texture }, aspect: { value: 1 }, fov: { value: PI }, outside: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -1008,7 +1209,7 @@ const fishM = new THREE.ShaderMaterial({ uniforms: { env: { value: cubeRT.textur
     }`, depthTest: false, depthWrite: false });
 const fishScene = new THREE.Scene(), fishCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 fishScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fishM));
-const flatCam = new THREE.PerspectiveCamera(70, 1, 0.05, 60);
+const flatCam = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
 // viewpoint: position on the floor plane, height, yaw (turn) and tilt of the dome axis toward the front
 const view = { x: 0, y: 1.5, z: 4.5, yaw: 0, tilt: 0.95, mode: 'dome' };
 const homeView = () => Object.assign(view, { x: 0, y: 1.5, z: 4.5, yaw: 0, tilt: 0.95 });
@@ -1152,9 +1353,9 @@ function passes(target, cube) {
 }
 function renderView() {
   placeRig(); renderer.shadowMap.needsUpdate = true; renderer.setClearColor(0x000000, 0);
-  if (!RISO.on) { fishM.uniforms.outside.value = 0; passes(null, cubeRT); return; }
+  if (!RISO.on) { fishM.uniforms.outside.value = 0; BGA.value = 1; passes(null, cubeRT); BGA.value = 0; return; }
   // section colours for the stage follow the act colours
-  for (const g of BG) if (g.flat.userData.tag) setFlat(g.flat, g.lit.color);
+  for (const g of BG) if (g.flat.userData.tag) setFlat(g.flat, g.src);
   fishM.uniforms.outside.value = 1; passes(sceneRT, cubeRT);
   const keep = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; useFlat(true); fishM.uniforms.outside.value = 0;
   passes(flatRT, flatCube); useFlat(false); renderer.shadowMap.enabled = keep;
@@ -1190,7 +1391,7 @@ function make(id, keyName = id, recolor) {
   b.dance = b.mixer.clipAction(b.clips[0]); b.idle = b.mixer.clipAction(b.clips[1]); b.dance.play(); b.idle.play(); b.idle.setEffectiveWeight(0);
   if (recolor) for (const m of b.mesh.material) { const k = m.color.getHexString(); if (recolor[k]) m.color.set(recolor[k]); }
   for (const m of b.mesh.material) if (m.metalness > 0.3) { m.metalness = 0.3; m.roughness = Math.max(m.roughness, 0.45); }
-  b.litMats = b.mesh.material; b.flatMats = b.litMats.map((m) => { const f = new THREE.MeshBasicMaterial({ side: m.side }); f.userData = { src: m.color.clone(), region: Math.random() }; FLAT.push(f); return f; });
+  b.litMats = b.mesh.material; b.flatMats = b.litMats.map((m) => { const f = new THREE.MeshBasicMaterial({ side: m.side, fog: false }); f.userData = { src: m.color.clone(), region: Math.random() }; FLAT.push(f); return f; });
   b.group.visible = false; scene.add(b.group); inst[keyName] = b; return b;
 }
 for (const f of lib.FIGS) make(f.id);
@@ -1372,7 +1573,6 @@ function applyPose(b, person) {
 // ---------- per-frame ----------
 const curtain = Object.keys(inst);
 let lastCur = -1, lastCard = -1;
-const cBg = new THREE.Color(), cFl = new THREE.Color(), tmp = new THREE.Color();
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = songTime();
@@ -1380,11 +1580,8 @@ function frame() {
   let si = SCENES.findIndex((s) => t >= s.t0 && t < s.t1); const finale = t >= END;
   if (finale) si = SCENES.length - 1;
   const S = SCENES[si] || SCENES[0];
-  // act colours, cross-fading over 2.5 s at act changes
-  const prev = SCENES[si - 1], fade = prev && prev.act !== S.act ? Math.min(1, (t - S.t0) / 2.5) : 1;
-  cBg.setHex(ACTS[S.act].bg); cFl.setHex(ACTS[S.act].floor);
-  if (fade < 1) { cBg.lerpColors(tmp.setHex(ACTS[prev.act].bg), cBg.clone(), fade); cFl.lerpColors(tmp.setHex(ACTS[prev.act].floor), cFl.clone(), fade); }
-  wallM.color.copy(cBg); floorM.color.copy(cFl); lineM.color.copy(cFl).multiplyScalar(0.82); springM.color.copy(cFl).multiplyScalar(0.85); scene.background = null;
+  // the set: act colour, cube, and set pieces
+  setAt(t);
   // dancers
   for (const b of Object.values(inst)) b.group.visible = false;
   if (finale) {
@@ -1394,7 +1591,7 @@ function frame() {
   } else {
     const rate = 4 / (barLen(t) * Math.max(1, Math.round(4.5 / barLen(t))));
     detectPose();
-    S.cast.forEach((c, ci) => { const b = inst[c.id], p = place(c.keys, t, c.front), person = POSE.on ? POSE.people[ci] : null;
+    S.cast.forEach((c, ci) => { const b = inst[c.id], p = place(c.path, t, c.front), person = POSE.on ? POSE.people[ci] : null;
       b.group.visible = true;
       if (person) { b.group.position.set(Math.max(-3.6, Math.min(3.6, (0.5 - person.nx) * 9)), 0, p.z); b.group.rotation.y = 0; b.mixer.setTime((t - S.t0) * rate); applyPose(b, person); }
       else { b.group.position.set(p.x, 0, p.z); b.group.rotation.y = p.yaw; b.dance.setEffectiveWeight(1); b.idle.setEffectiveWeight(0); b.mixer.setTime((t - S.t0) * rate); }
