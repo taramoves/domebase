@@ -13,7 +13,7 @@
    IDEA: no stage: an endless field of the act colour, with Schlemmer's sets rising out of it and folding away, scene by scene
    PICTURE: the domemaster fisheye circle; dancers come from a cube behind the viewer and arc into view at the dome's edge
    COLOUR and TYPE: the acts' own fields (lemon, rose, black), near-black chrome; Jost
-   LAYOUT: stage full-bleed, title card centred low, controls and programme timeline along the bottom */
+   LAYOUT: stage full-bleed, no titles over the picture, controls and programme timeline along the bottom */
 :root{color-scheme:dark;--ink:#f3f0e8;--dim:rgba(243,240,232,.66);--chrome:#0d0d0f;--line:rgba(243,240,232,.2);--y:#f3cf3a;--p:#efb6c4;--k:#2a2a30}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -97,7 +97,6 @@ body.clean.idle,body.clean.idle canvas{cursor:none}
     <label class="sl">Misregistration <output id="oMis"></output><input type="range" id="pMis" min="0" max="3" step="0.1"></label>
     <label class="sl">Grain <output id="oGr"></output><input type="range" id="pGr" min="0" max="2" step="0.1"></label>
   </div>
-  <div class="card" id="card"><span class="s" id="cS"></span><b id="cB"></b><span class="m" id="cM"></span></div>
   <div class="hint">Drag to turn and tilt · WASD move · R/F up and down · scroll forward and back · H full screen</div>
   <div class="pose" id="pose" hidden><video id="poseVid" playsinline muted></video><canvas id="poseCv" width="240" height="180"></canvas><p id="poseSt"></p></div>
   <div class="start" id="start"><div>
@@ -1001,13 +1000,13 @@ function place(path, t, front) {
 // ---------- the space: an endless field of the act colour, and the set pieces that rise out of it and sink back ----------
 const R = 9.5;
 const stage = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false }); // the picture is drawn into render targets, so canvas antialiasing would only smooth the last flat quad
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.2));
-const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 12, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 12, 5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
 Object.assign(key.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 30 }); key.shadow.bias = -0.0005; scene.add(key);
 const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(-4, 6, -6); scene.add(fill);
 // light in the cube is a little uneven so its walls and corners read: a low wash from the left gives each wall its own tone,
@@ -1267,6 +1266,8 @@ const risoM = new THREE.ShaderMaterial({ defines: { MAXI, MAXT },
   void main(){
     vec2 q = vUv * res / sc;
     if (risoOn < .5) { gl_FragColor = vec4(toS(texture2D(src, vUv).rgb), 1.); return; }
+    vec2 pc = vUv * 2. - 1.; { float asp = res.x / res.y; if (asp >= 1.) pc.x *= asp; else pc.y /= asp; }
+    if (domeOn > .5 && length(pc) > 1.003) { gl_FragColor = vec4(0., 0., 0., 1.); return; } // nothing to print outside the dome
     float bs = floor(boil);
     vec2 wob = (vec2(vn(q * .045 + bs * 17.), vn(q * .045 + bs * 31. + 7.)) - .5) * 2.4 * misreg;
     // a thin paper halo around every dancer keeps them readable on busy stages
@@ -1308,7 +1309,7 @@ const risoM = new THREE.ShaderMaterial({ defines: { MAXI, MAXT },
       float diff = step(.0005, abs(l.b - r.b)) + step(.0005, abs(u.b - d.b)) + step(.5, abs(l.a - r.a)) + step(.5, abs(u.a - d.a));
       float line = step(.5, diff) * step(.5, am) * (.8 + .2 * vn(q * .7 + bs)) * (grain > 0. ? step(.04 * grain, h21(q * 1.11 + bs * .19)) : 1.);
       col *= mix(vec3(1.), lineInk, line); }
-    if (domeOn > .5) { vec2 pc = vUv * 2. - 1.; float asp = res.x / res.y; if (asp >= 1.) pc.x *= asp; else pc.y /= asp; col *= smoothstep(1.002, .998, length(pc)); }
+    if (domeOn > .5) col *= smoothstep(1.002, .998, length(pc));
     gl_FragColor = vec4(col, 1.);
   }`, depthTest: false, depthWrite: false });
 const risoScene = new THREE.Scene(); risoScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), risoM));
@@ -1363,7 +1364,10 @@ function renderView() {
   risoM.uniforms.boil.value = (performance.now() - RISO.t0) / 1000 * 12; risoM.uniforms.risoOn.value = 1;
   renderer.setRenderTarget(null); renderer.render(risoScene, fishCam);
 }
-const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); const pr = renderer.getPixelRatio(); sceneRT.setSize(Math.round(w * pr), Math.round(h * pr)); flatRT.setSize(Math.round(w * pr), Math.round(h * pr)); risoM.uniforms.res.value.set(Math.round(w * pr), Math.round(h * pr)); risoM.uniforms.sc.value = pr; fishM.uniforms.aspect.value = w / h; flatCam.aspect = w / h; flatCam.updateProjectionMatrix(); };
+// cube faces sized to the dome on screen: a 90 degree face needs about 2/pi of the dome circle's diameter in pixels, plus a little to spare
+let cubeSize = CUBE;
+function fitCube(d) { const s = Math.min(2048, Math.max(384, Math.ceil(d * 2 / PI * 1.1 / 64) * 64)); if (s === cubeSize) return; cubeSize = s; cubeRT.setSize(s, s); flatCube.setSize(s, s); }
+const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); const pr = renderer.getPixelRatio(); fitCube(Math.min(w, h) * pr); sceneRT.setSize(Math.round(w * pr), Math.round(h * pr)); flatRT.setSize(Math.round(w * pr), Math.round(h * pr)); risoM.uniforms.res.value.set(Math.round(w * pr), Math.round(h * pr)); risoM.uniforms.sc.value = pr; fishM.uniforms.aspect.value = w / h; flatCam.aspect = w / h; flatCam.updateProjectionMatrix(); };
 new ResizeObserver(resize).observe(stage);
 
 // ---------- moving the viewpoint: keys, drag, wheel, and hold-buttons ----------
@@ -1572,7 +1576,7 @@ function applyPose(b, person) {
 
 // ---------- per-frame ----------
 const curtain = Object.keys(inst);
-let lastCur = -1, lastCard = -1;
+let lastCur = -1;
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = songTime();
@@ -1599,13 +1603,6 @@ function frame() {
     if (POSE.on) { const n = POSE.people.length, used = Math.min(n, S.cast.length);
       $('poseSt').textContent = n ? `${n} ${n === 1 ? 'person' : 'people'} tracked: ${S.cast.slice(0, used).map((c) => byId[c.id.replace(/2$/, '')].name).join(', ')}${n > S.cast.length ? ' (this scene has ' + S.cast.length + ' dancer' + (S.cast.length > 1 ? 's' : '') + ')' : ''}` : 'Step back so your whole body is in view.'; }
   }
-  // title card
-  const showCard = finale ? (t < END + 6) : (t - S.t0 < 6);
-  if ((finale ? 99 : si) !== lastCard) { lastCard = finale ? 99 : si;
-    if (finale) { $('cS').textContent = 'Das Triadische Ballett'; $('cB').textContent = 'Ende'; $('cM').textContent = 'All figures, curtain call'; }
-    else { $('cS').textContent = `${ACTS[S.act].name} · ${ROMAN[si]}`; $('cB').textContent = S.names.join(' · '); $('cM').textContent = S.music; }
-    $('card').classList.toggle('light', ACTS[S.act].light && !finale ? true : false); }
-  $('card').classList.toggle('on', showCard && (playing || t > 0));
   if (si !== lastCur) { lastCur = si; strip.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-current', String(+c.dataset.i === si)));
     strip.querySelector(`[data-i="${si}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('ph').style.left = `${Math.min(1, t / END) * 100}%`; $('time').textContent = `${fmt(Math.min(t, END))} / ${fmt(END)}`;
@@ -1613,6 +1610,11 @@ function frame() {
   steer(dt); for (const [k, on] of padHeld) if (on) padAct[k](dt); renderView();
 }
 applyRiso();
+// warm-up: draw every dancer and set piece once, lit and flat, so no shader has to compile mid-performance (that was a visible stall at
+// the first entrance of each new figure or set piece)
+{ const hidden = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  const pr = { on: RISO.on }; for (const on of [true, false]) { RISO.on = on; renderView(); } RISO.on = pr.on; renderView();
+  for (const o of hidden) o.visible = false; }
 renderer.setAnimationLoop(frame);
 resize();
 $('load').textContent = 'Twelve dances · 33 minutes · press play to begin'; $('bGo').disabled = false; $('bGo').textContent = 'Play the performance';
