@@ -4,51 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>domebase/sketch/community centre</title>
-<link rel="stylesheet" href="../corner.css">
+<meta name="description" content="A community centre for the dome: a pool, a basketball court, and the BAnQ, each rendered live by cube cameras into a domemaster fisheye. The dome fills the window; the controls open in their own window, and rooms can be switched without leaving fullscreen.">
 <style>
-/* community centre: one corner, one scene menu, and the chosen scene below it. Each scene is its
-   own page (pool.html, court.html, library.html) with its own engine and panel; this page only
-   chooses between them and puts the chosen one on the whole screen. */
+/* The stage: nothing but the dome. The room is an iframe that fills the window; switching rooms
+   fades the new one in over the old, so fullscreen survives. Controls live in controls.html, in a
+   pop-up window (C) or, if pop-ups are blocked, docked on the right (`). */
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
-body{display:flex;flex-direction:column}
-.bar{display:flex;align-items:stretch;flex:none;background:#000;border-bottom:2px solid #fff}
-body>.bar>.crumb{position:relative;border-bottom:0}
-.scenes{display:flex;align-items:center;gap:0;padding:0 12px;font:400 13px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;color:#fff}
-.scenes span{opacity:.7;margin-right:8px}
-.scenes button{all:unset;cursor:pointer;color:#fff;padding:2px 9px;border:1px solid #fff;margin-right:-1px}
-.scenes button[aria-pressed=true]{background:#fff;color:#000}
-.scenes button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-#scene{flex:1;width:100%;border:0;display:block;background:#000}
+#stage iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:#000;transition:opacity .8s ease}
+#dock{position:fixed;top:0;right:0;width:380px;max-width:92vw;height:100%;border:0;border-left:1px solid #262a33;z-index:5;background:transparent}
+#dock[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){#stage iframe{transition:none}}
 </style>
 </head>
 <body>
-<div class="bar">
-  <header class="crumb" data-fs="#scene"><h1><a href="../../">domebase</a>/<a href="../">sketch</a>/community centre</h1></header>
-  <nav class="scenes" aria-label="Scene"><span>scene</span>
-    <button type="button" data-s="pool">pool</button><button type="button" data-s="court">basketball court</button><button type="button" data-s="library">library</button>
-  </nav>
-</div>
-<iframe id="scene" title="Scene" allow="fullscreen; camera"></iframe>
-<script src="../corner.js"></script>
-<script>
-{
-  const SCENES = { pool: 'pool.html', court: 'court.html', library: 'library.html' };
-  const frame = document.getElementById('scene');
-  const q = new URLSearchParams(location.search).get('scene');
-  let cur = SCENES[q] ? q : 'pool';
-  const show = s => {
-    cur = s;
-    frame.src = SCENES[s];
-    document.querySelectorAll('.scenes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === s));
-    const u = new URL(location.href); u.searchParams.set('scene', s); history.replaceState(null, '', u);
-  };
-  document.querySelector('.scenes').addEventListener('click', e => { const s = e.target.dataset && e.target.dataset.s; if (s && s !== cur) show(s); });
-  show(cur);
-  // the scene hears when it fills the screen, so it can put its panel away and give the dome the room
-  const tell = () => { try { frame.contentWindow.postMessage({ domeFullscreen: document.fullscreenElement === frame }, '*'); } catch (_) {} };
-  document.addEventListener('fullscreenchange', tell);
-  frame.addEventListener('load', () => { frame.contentWindow.focus(); tell(); });
-}
+<div id="stage"></div>
+<iframe id="dock" title="Controls" hidden></iframe>
+<script type="module">
+import { SCENES } from './scenes.js';
+const stage = document.getElementById('stage'), dock = document.getElementById('dock');
+let cur = null, pending = null;
+window.ccStage = true;
+window.ccGo = id => {
+  if (!SCENES.some(s => s.id === id) || id === cur) return;
+  cur = id;
+  const f = document.createElement('iframe');
+  f.title = SCENES.find(s => s.id === id).name; f.allow = 'fullscreen; microphone; autoplay';
+  f.style.opacity = stage.children.length ? 0 : 1; f.src = id + '.html';
+  stage.appendChild(f); pending = f;
+  const u = new URL(location.href); u.searchParams.set('scene', id); history.replaceState(null, '', u);
+  // if the room never says it is ready (no WebGL, a slow network), show it anyway
+  setTimeout(() => { if (pending === f) window.ccReady(f.contentWindow); }, 8000);
+};
+window.ccReady = win => {
+  const f = [...stage.children].find(x => x.contentWindow === win); if (!f) return;
+  if (pending === f) pending = null;
+  f.style.opacity = 1;
+  for (const old of [...stage.children]) if (old !== f && old !== pending) setTimeout(() => old.remove(), 850);
+  try { f.contentWindow.focus(); } catch (_) {}
+};
+window.ccDock = on => {
+  const show = on === undefined ? dock.hidden : !!on;
+  if (show && !dock.src) dock.src = 'controls.html?docked=1';
+  dock.hidden = !show;
+  if (!show) { const f = stage.lastElementChild; try { f && f.contentWindow.focus(); } catch (_) {} }
+};
+addEventListener('keydown', e => { if (e.code === 'Backquote') window.ccDock(); });
+const q = new URLSearchParams(location.search).get('scene');
+window.ccGo(SCENES.some(s => s.id === q) ? q : SCENES[0].id);
 </script>
 </body>
 </html>

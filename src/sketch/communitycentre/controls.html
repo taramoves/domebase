@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>community centre · controls</title>
+<meta name="description" content="The control window for the community centre domes: switch rooms, arrange every layer, drive it with sound, automate compositions, and set the camera and domemaster output, while the dome itself stays full screen in its own window.">
+<style>
+/* VOICE: a mixing desk beside the dome: quiet, dense, legible at arm's length.
+   The dome is the picture; this window is only knobs, so it stays near-black and small. */
+:root{color-scheme:dark;--bg:#0b0c10;--panel:#12141a;--line:#262a33;--ink:#e8eaf0;--mute:#8d93a1;--acc:#5fd4c7;--hot:#ff6a3d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body.docked{background:rgba(11,12,16,.9)}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:9px 12px 8px}
+.crumb{font-size:12px;color:var(--mute);display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.crumb a{color:var(--mute)}
+.crumb b{color:var(--ink);font-weight:600}
+#status{margin-left:auto;font-variant-numeric:tabular-nums}
+#status.off{color:var(--hot)}
+#closeDock{all:unset;cursor:pointer;padding:0 6px;border:1px solid var(--line);border-radius:5px;display:none}
+body.docked #closeDock{display:inline-block}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}
+nav button{font:inherit;font-size:12px;min-height:32px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer;padding:2px 4px}
+nav button:hover{border-color:var(--acc)}
+nav button[aria-pressed=true]{background:var(--acc);color:#04211e;border-color:var(--acc);font-weight:600}
+nav button kbd{opacity:.6;font:inherit;font-size:10px;margin-right:3px}
+main{padding:4px 12px 40px;display:flex;flex-direction:column}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:9px 0;font-weight:600;color:var(--ink);list-style:none;display:flex;align-items:center;gap:6px}
+summary::before{content:'▸';color:var(--mute);font-size:11px;width:10px}
+details[open]>summary::before{content:'▾'}
+.body{padding:0 0 10px}
+.rng{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:4px 0}
+.rng span{color:var(--mute)}
+.rng output{font-variant-numeric:tabular-nums;color:var(--ink);font-size:12px}
+.rng input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:20px;margin:0}
+.chk{display:flex;align-items:center;gap:8px;min-height:26px;cursor:pointer;color:var(--ink)}
+.chk input{accent-color:var(--acc);width:16px;height:16px;margin:0}
+.sel{display:grid;grid-template-columns:1fr 1.3fr;gap:8px;align-items:center;margin:4px 0}
+.sel span{color:var(--mute)}
+select,input[type=color]{font:inherit;font-size:13px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:28px;width:100%}
+input[type=color]{padding:1px 2px;height:28px}
+.btn{font:inherit;min-height:30px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer;margin:3px 4px 3px 0;padding:0 10px}
+.btn:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.layer{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;background:var(--panel)}
+.layer .top{display:grid;grid-template-columns:auto 1fr 1.1fr;gap:8px;align-items:center}
+.layer .top label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.layer .top input{accent-color:var(--acc);width:16px;height:16px;margin:0}
+.layer .sub{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:5px;align-items:end}
+.layer .sub .rng{margin:0}
+.layer .sub select{min-height:24px;font-size:12px}
+.layer.off{opacity:.55}
+.meter{display:grid;grid-template-columns:52px 1fr;gap:3px 8px;align-items:center;margin:4px 0 8px;font-size:12px;color:var(--mute)}
+.meter i{display:block;height:7px;border-radius:4px;background:var(--line);overflow:hidden}
+.meter i b{display:block;height:100%;width:0;background:var(--acc)}
+.meter .beat b{background:var(--hot)}
+.note{font-size:12px;color:var(--mute);margin:4px 0}
+.chips{margin:6px 0 8px}.chips>span{display:block;color:var(--mute);margin-bottom:4px}
+.chips div{display:flex;flex-wrap:wrap;gap:4px}
+.chips button{font:inherit;font-size:12px;min-height:30px;padding:0 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:15px;cursor:pointer}
+.chips button:hover{border-color:var(--acc)}
+.chips button[aria-pressed=true]{background:var(--acc);color:#04211e;border-color:var(--acc);font-weight:600}
+.empty{padding:24px 0;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <div class="crumb"><a href="../../" target="_blank">domebase</a>/<a href="../" target="_blank">sketch</a>/<b>community centre</b> · controls <span id="status" class="off">waiting for a room…</span><button id="closeDock" type="button" title="Put the docked controls away (`)">×</button></div>
+  <nav id="scenes" aria-label="Rooms"></nav>
+</header>
+<main id="main"><p class="empty">Open the community centre in another window (<a href="./" target="_blank">open the dome</a>). This window finds it on its own; then every room's controls appear here and the dome keeps the whole screen.</p></main>
+<script type="module">
+import { SCENES, CHANNEL } from './scenes.js';
+const $ = id => document.getElementById(id);
+const docked = new URLSearchParams(location.search).has('docked');
+document.body.classList.toggle('docked', docked);
+$('closeDock').onclick = () => { try { parent.ccDock(false); } catch (_) {} };
+
+const ch = new BroadcastChannel(CHANNEL);
+let sid = null, scene = null, V = {}, groups = [], lastMeter = 0;
+const ctrls = {};          // key → update(value)
+const chipMarks = []; let allMark = null;
+const syncAll = () => { const L = groups.find(g => g.layers); if (!L) return; const ms = L.layers.map(l => V['mode_' + l.id]); const same = ms.every(m => m === ms[0]) ? ms[0] : null; chipMarks.forEach(f => f(same)); };
+const send = (k, v) => { V[k] = v; ch.postMessage({ t: 'set', to: sid, k, v }); };
+const act = (k, v) => ch.postMessage({ t: 'act', to: sid, k, v });
+
+/* rooms */
+$('scenes').innerHTML = SCENES.map((s, i) => `<button type="button" data-s="${s.id}"><kbd>${i + 1}</kbd>${s.name}</button>`).join('');
+$('scenes').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.s); };
+function go(id) { if (sid) act('go', id); else window.open('./?scene=' + id, 'cc-stage'); }
+const markScene = () => document.querySelectorAll('#scenes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === scene));
+
+/* controls from the room's schema */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = (v, step) => step >= 1 ? String(Math.round(v)) : (+v).toFixed(step >= 0.1 ? 1 : 2);
+function control(it) {
+  const k = it.k, v = V[k], wrap = document.createElement('div');
+  if (it.type === 'button') {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = it.label; b.onclick = () => act(k); return b;
+  }
+  if (it.type === 'chips' || it.type === 'setchips') {
+    wrap.className = 'chips'; wrap.innerHTML = `<span>${esc(it.label)}</span><div>${it.options.map(o => `<button type="button" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+    const mark = x => wrap.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === x));
+    wrap.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (it.type === 'setchips') send(k, b.dataset.v); else { act(k, b.dataset.v); allMark = b.dataset.v; } mark(b.dataset.v); };
+    if (it.type === 'setchips') { ctrls[k] = mark; mark(v); } else chipMarks.push(mark);
+    return wrap;
+  }
+  if (it.type === 'pick') {
+    wrap.className = 'sel'; wrap.innerHTML = `<span>${esc(it.label)}</span><select><option value="">—</option>${it.options.map(o => `<option>${esc(o)}</option>`).join('')}</select>`;
+    const s = wrap.querySelector('select'); s.onchange = () => { if (s.value) act(k, s.value); s.value = ''; }; return wrap;
+  }
+  if (it.options) {
+    wrap.className = 'sel'; wrap.innerHTML = `<span>${esc(it.label)}</span><select>${it.options.map(o => `<option value="${esc(o)}">${o === '' ? '—' : esc(o)}</option>`).join('')}</select>`;
+    const s = wrap.querySelector('select');
+    s.onchange = () => send(k, typeof V[k] === 'number' ? +s.value : s.value);
+    ctrls[k] = x => { if (document.activeElement !== s) s.value = String(x); }; ctrls[k](v); return wrap;
+  }
+  if (typeof v === 'boolean') {
+    wrap.innerHTML = `<label class="chk"><input type="checkbox"> ${esc(it.label)}</label>`;
+    const c = wrap.querySelector('input'); c.onchange = () => send(k, c.checked); ctrls[k] = x => { c.checked = !!x; }; ctrls[k](v); return wrap;
+  }
+  if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) {
+    wrap.className = 'sel'; wrap.innerHTML = `<span>${esc(it.label)}</span><input type="color">`;
+    const c = wrap.querySelector('input'); c.oninput = () => send(k, c.value); ctrls[k] = x => { if (document.activeElement !== c) c.value = x; }; ctrls[k](v); return wrap;
+  }
+  if (typeof v === 'number') {
+    const step = it.step ?? 0.01;
+    wrap.innerHTML = `<label class="rng"><span>${esc(it.label)}</span><output></output><input type="range" min="${it.min ?? 0}" max="${it.max ?? 1}" step="${step}"></label>`;
+    const r = wrap.querySelector('input'), o = wrap.querySelector('output');
+    r.oninput = () => { o.textContent = fmt(+r.value, step); send(k, +r.value); };
+    ctrls[k] = x => { if (document.activeElement !== r) r.value = x; o.textContent = fmt(x, step); }; ctrls[k](v); return wrap;
+  }
+  return wrap;
+}
+function layerRow(L, bands) {
+  const el = document.createElement('div'); el.className = 'layer';
+  el.innerHTML = `<div class="top"><label><input type="checkbox" aria-label="Show ${esc(L.name)}"></label><b>${esc(L.name)}</b>
+    <select aria-label="${esc(L.name)} arrangement">${L.modes.map(m => `<option>${esc(m)}</option>`).join('')}</select></div>
+    <div class="sub">${L.max ? `<label class="rng"><span>count</span><output></output><input type="range" min="1" max="${L.max}" step="1" data-k="count"></label>` : '<span></span>'}
+    <label class="sel" style="grid-template-columns:auto 1fr;margin:0"><span>sound</span><select data-k="react">${bands.map(b => `<option>${b}</option>`).join('')}</select></label>
+    <label class="rng" style="grid-column:2"><span>pulse</span><output></output><input type="range" min="0" max="2" step="0.01" data-k="amt"></label></div>`;
+  const show = el.querySelector('.top input'), mode = el.querySelector('.top select');
+  show.onchange = () => { send('show_' + L.id, show.checked); el.classList.toggle('off', !show.checked); };
+  mode.onchange = () => send('mode_' + L.id, mode.value);
+  ctrls['show_' + L.id] = x => { show.checked = !!x; el.classList.toggle('off', !x); };
+  ctrls['mode_' + L.id] = x => { if (document.activeElement !== mode) mode.value = x; };
+  el.querySelectorAll('.sub [data-k]').forEach(inp => {
+    const k = inp.dataset.k + '_' + L.id, out = inp.parentElement.querySelector('output');
+    if (inp.tagName === 'SELECT') { inp.onchange = () => send(k, inp.value); ctrls[k] = x => { if (document.activeElement !== inp) inp.value = x; }; }
+    else { const st = +inp.step; inp.oninput = () => { out.textContent = fmt(+inp.value, st); send(k, +inp.value); }; ctrls[k] = x => { if (document.activeElement !== inp) inp.value = x; out.textContent = fmt(x, st); }; }
+    ctrls[k](V[k]);
+  });
+  ctrls['show_' + L.id](V['show_' + L.id]); ctrls['mode_' + L.id](V['mode_' + L.id]);
+  return el;
+}
+const openKey = id => 'cc.ctl.open.' + id;
+function render() {
+  for (const k in ctrls) delete ctrls[k];
+  const main = $('main'); main.innerHTML = '';
+  for (const g of groups) {
+    const d = document.createElement('details'), def = ['scene', 'arrange', 'sound'].includes(g.id);
+    if (g.id === 'arrange') d.style.order = -1;
+    const saved = localStorage.getItem(openKey(g.id)); d.open = saved === null ? def : saved === '1';
+    d.ontoggle = () => localStorage.setItem(openKey(g.id), d.open ? '1' : '0');
+    d.innerHTML = `<summary>${esc(g.name)}</summary><div class="body"></div>`;
+    const body = d.querySelector('.body');
+    if (g.meter) body.insertAdjacentHTML('beforeend', `<div class="meter" id="meter">${['level', 'bass', 'mid', 'treble', 'beat'].map(b => `<span>${b}</span><i class="${b}"><b></b></i>`).join('')}</div>`);
+    for (const it of g.items || []) body.appendChild(control(it));
+    if (g.layers) { const box = document.createElement('div'); g.layers.forEach(L => box.appendChild(layerRow(L, g.bands))); body.appendChild(box);
+      body.insertAdjacentHTML('beforeend', '<p class="note">Each layer: show · arrangement · count · which sound band it pulses to, and how much.</p>'); }
+    main.appendChild(d);
+  }
+  markScene(); syncAll();
+}
+function meter(a, fps) {
+  const m = $('meter'); if (m) for (const b of ['level', 'bass', 'mid', 'treble', 'beat']) m.querySelector('.' + b + ' b').style.width = Math.round(Math.min(1, a[b] || 0) * 100) + '%';
+  $('status').textContent = `${SCENES.find(s => s.id === scene)?.name || scene} · ${fps} fps`; $('status').classList.remove('off');
+}
+ch.onmessage = e => {
+  const m = e.data || {};
+  if (m.t === 'schema') { sid = m.sid; scene = m.scene; V = Object.assign({}, m.values); groups = m.groups; render(); document.title = `controls · ${m.title}`; return; }
+  if (m.sid !== sid) return;
+  if (m.t === 'values') { Object.assign(V, m.values); for (const k in m.values) if (ctrls[k]) ctrls[k](m.values[k]); syncAll(); }
+  else if (m.t === 'meter') { lastMeter = performance.now(); meter(m.a, m.fps); }
+};
+ch.postMessage({ t: 'hello' });
+setInterval(() => {
+  if (performance.now() - lastMeter > 2500) { $('status').textContent = 'no room connected'; $('status').classList.add('off'); if (!sid || performance.now() - lastMeter > 2500) ch.postMessage({ t: 'hello' }); }
+}, 2000);
+addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^Digit[1-9]$/.test(e.code)) { const s = SCENES[+e.code.slice(5) - 1]; if (s) go(s.id); }
+  if (e.code === 'KeyR') act('compose');
+  if (e.code === 'KeyM') act('mic');
+});
+</script>
+</body>
+</html>
