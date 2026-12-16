@@ -564,7 +564,7 @@ function layerGains(l,out){
    (drawn progressively, vibrating, subdividing).
    ===================================================================== */
 const IW='#f4f1ea',IK='#000000',IG='#9a968f';
-const ITTEN_VOICES=['A','B','V0','V1','V2','V3','V4','V5'];
+const ITTEN_VOICES=[];
 let ITTEN=null;
 const LABC={};const labOf=h=>LABC[h]||(LABC[h]=rgb2lab(hexToRgb(h)));
 const lerpLab=(a,b,u)=>[lerp(a[0],b[0],u),lerp(a[1],b[1],u),lerp(a[2],b[2],u)];
@@ -1159,7 +1159,7 @@ function makeWave(ac,h){
 }
 function makeSpatial(ac,mg){                     // mono in → 12 gains → merger
   const input=ac.createGain(),gains=[];
-  for(let i=0;i<12;i++){const gg=ac.createGain();gg.gain.value=1/Math.sqrt(12);input.connect(gg);gg.connect(mg,0,i);gains.push(gg);}
+  for(let i=0;i<12;i++){const gg=ac.createGain();gg.gain.automationRate='k-rate';gg.gain.value=1/Math.sqrt(12);input.connect(gg);gg.connect(mg,0,i);gains.push(gg);}
   return{input,gains,last:new Float32Array(12).fill(1/Math.sqrt(12))};
 }
 function makeVoice(ac,mg,n){
@@ -1190,8 +1190,9 @@ function makeFieldVoice(ac,mg){
   lfo.frequency.value=33;amD.gain.value=0;lvl.gain.value=0;
   sine.connect(sineG);saw.connect(sawG);sineG.connect(filt);sawG.connect(filt);filt.connect(am);lfo.connect(amD);amD.connect(am.gain);am.connect(lvl);
   const sp=makeSpatial(ac,mg);lvl.connect(sp.input);
+  for(const q of[sine.frequency,saw.frequency,filt.frequency,sawG.gain])q.automationRate='k-rate';
   [sine,saw,lfo].forEach(o=>o.start());
-  return{sine,saw,sawG,filt,am,amD,lvl,sp};
+  return{sine,saw,sawG,filt,am,amD,lvl,sp,on:true,used:0};
 }
 const fieldFade=t=>filmAt(t)==='albers'?smooth(SECT.albers.t0,SECT.albers.t0+3.5,t)*(1-smooth(S.end-2.5,S.end-.2,t)):0;   // Albers is silent outside its scene and swells in under the wheel
 function setFieldVoice(v,l,gains,put,fade=1){
@@ -1376,6 +1377,7 @@ function updateField(t,now){
     const last=fieldLast[id]||(fieldLast[id]=new Map());
     const put=(p,x)=>{const o=last.get(p);if(o===undefined||Math.abs(x-o)>Math.max(1e-4,Math.abs(o)*.004)){p.setTargetAtTime(x,now,.05);last.set(p,x);}};
     const lv=fade>0&&areaOf(l)>1e-7?setFieldVoice(v,l,layerGains(l,fG),put,fade):(put(v.lvl.gain,0),0);
+    if(lv>0){v.used=now;if(!v.on){v.lvl.connect(v.sp.input);v.on=true;}}else if(v.on&&now-v.used>.6){v.lvl.disconnect();v.on=false;}
     if(lv>0)for(let i=0;i<12;i++)chanLevel[i]+=lv*fG[i];
   }
 }
