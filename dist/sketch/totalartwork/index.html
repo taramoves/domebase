@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Total artwork · a fulldome film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main id="stage"><canvas id="view" aria-label="Domemaster view of the film"></canvas></main>
+
+<div id="start">
+  <div class="card">
+    <h1>Total artwork</h1>
+    <p class="sub">A fulldome film in eight parts · Albers · Klee · Kandinsky · volume · open space · the Triadic Ballet · synthesis</p>
+    <div class="row">
+      <button id="goFlow" class="primary">Play the film</button>
+      <button id="goPerform">Perform it live</button>
+    </div>
+    <p class="hint">Flow plays start to end on its own. Perform holds each shot until you cue the next (→ or Enter), and lets you play the shot's progress, speed and gestures by hand.</p>
+    <p id="load" class="hint">Loading…</p>
+  </div>
+</div>
+
+<footer id="bar">
+  <div id="strip" role="slider" aria-label="Film timeline" tabindex="0"><div id="ph"></div></div>
+  <div class="controls">
+    <button id="bPrev" title="Previous shot (←)">⏮</button>
+    <button id="bPlay" title="Play / pause (Space)">▶</button>
+    <button id="bNext" title="Next shot (→ / Enter)">⏭</button>
+    <span id="time">00:00 / 20:00</span>
+    <span id="now"><b id="nowSec">I</b> <span id="nowShot">01 Colour field</span></span>
+    <span class="sp"></span>
+    <div class="seg" role="group" aria-label="Mode"><button id="mFlow" aria-pressed="true">Flow</button><button id="mPerform" aria-pressed="false">Perform</button></div>
+    <label class="sl" title="Speed (↑ ↓)">Speed <input id="rate" type="range" min="-2" max="2" step="0.01" value="0"><output id="rateV">1.00×</output></label>
+    <label class="sl" title="Progress through this shot (MIDI CC1)">Shot <input id="prog" type="range" min="0" max="1" step="0.001" value="0"></label>
+    <button id="bPanel" title="Score and settings (S)">Score</button>
+    <button id="bHide" title="Hide the interface (H); Esc brings it back">Hide</button>
+  </div>
+</footer>
+
+<aside id="panel" aria-label="Score and settings">
+  <div class="hd"><b>Score</b><span id="totalT"></span><button id="bClose" aria-label="Close">✕</button></div>
+  <div class="tabs"><button data-tab="score" aria-pressed="true">Shots</button><button data-tab="set" aria-pressed="false">Settings &amp; export</button></div>
+  <div id="tab-score"><p class="hint">Click a title to go to the shot. Open <b>Edit</b> to switch its layers, swap its colours, change its length or add layers.</p><ol id="shots"></ol><button id="resetDur">Reset durations</button> <button id="resetAll">Reset all saved edits</button></div>
+  <div id="tab-set" hidden>
+    <h3>Picture</h3>
+    <label class="r"><input id="autoQ" type="checkbox" checked> Keep the frame rate up (adapts resolution) <output id="fps" class="hint"></output></label>
+    <label class="r">2D resolution <select id="res2d"><option>768</option><option>1024</option><option selected>1280</option><option>1536</option><option>2048</option><option>4096</option></select></label>
+    <label class="r">3D cube faces <select id="cube"><option value="0" selected>Auto</option><option>512</option><option>768</option><option>1024</option><option>2048</option></select></label>
+    <label class="r"><input id="printOn" type="checkbox" checked> Printed look (paper, ink, registration)</label>
+    <label class="r">Ink grain <input id="grain" type="range" min="0" max="2" step="0.01" value="1"></label>
+    <label class="r">Misregistration <input id="misreg" type="range" min="0" max="3" step="0.01" value="1"></label>
+    <label class="r">Dome tilt offset <input id="tiltOff" type="range" min="-0.6" max="0.9" step="0.01" value="0"></label>
+    <label class="r"><input id="guides" type="checkbox"> Show front marker and horizon</label>
+    <h3>Sound</h3>
+    <label class="r">Volume <input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.8"></label>
+    <label class="r">Spatial <select id="spatial"><option value="HRTF">Binaural (headphones)</option><option value="equalpower">Speakers (equal power)</option></select></label>
+    <button id="bMidi">Connect MIDI</button> <span id="midiSt" class="hint"></span>
+    <h3>Camera</h3>
+    <p class="hint">On top of what the film does, and it glides. Shift-drag turns and tilts, Alt-drag (or middle-drag) moves over the floor, the wheel tilts, Alt+wheel raises and lowers; Shift+arrows move, PageUp/PageDown height, 0 resets.</p>
+    <label class="r">Turn <input id="cam_yaw" type="range" min="-3.1416" max="3.1416" step="0.01" value="0"></label>
+    <label class="r">Tilt <input id="cam_tilt" type="range" min="-0.8" max="1.2" step="0.01" value="0"></label>
+    <label class="r">Forward <input id="cam_fwd" type="range" min="-12" max="12" step="0.05" value="0"></label>
+    <label class="r">Sideways <input id="cam_side" type="range" min="-12" max="12" step="0.05" value="0"></label>
+    <label class="r">Height <input id="cam_up" type="range" min="-1" max="9" step="0.05" value="0"></label>
+    <button id="camReset">Reset camera</button>
+    <h3>Perform</h3>
+    <label class="r">Foot lines (perform mode; in flow the score decides) <select id="trails"><option value="auto" selected>As in the score</option><option value="on">Always</option><option value="off">Off</option></select></label>
+    <h3>Export</h3>
+    <p class="hint">Rendered offline, frame by frame: as slow as it needs to be at full resolution, but the frames and sound are timed exactly at the chosen frame rate. Chrome or Edge.</p>
+    <label class="r"><input id="exPng" type="checkbox" checked> PNG domemaster frames</label>
+    <label class="r"><input id="exWav" type="checkbox" checked> Spatial sound: multichannel WAV (ambisonic)</label>
+    <label class="r">Ambisonic order <select id="ambiOrder"><option value="1" selected>1st · 4 channels</option><option value="2">2nd · 9 channels</option><option value="3">3rd · 16 channels</option></select></label>
+    <p class="hint">AmbiX (ACN order, SN3D), 48 kHz, 24-bit; decode it to the dome's speakers or to binaural.</p>
+    <label class="r">Size <select id="exSize"><option>1024</option><option>2048</option><option selected>4096</option><option>8192</option></select></label>
+    <label class="r">FPS <select id="exFps"><option>24</option><option>25</option><option selected>30</option><option>60</option></select></label>
+    <label class="r">From (s) <input id="exFrom" type="number" value="0" min="0"></label>
+    <label class="r">To (s) <input id="exTo" type="number" value="1300" min="0"></label>
+    <button id="bExport">Render to a folder…</button> <span id="exSt" class="hint"></span>
+    <p class="hint">Or record what plays, live (your gestures included): the ambisonic WAV, and if you like the picture with a binaural mix as WebM.</p>
+    <label class="r"><input id="recVideo" type="checkbox"> Also record the picture (WebM)</label>
+    <button id="bRec">● Record</button>
+    <h3>Keys</h3>
+    <p class="hint keys">Space play/pause · → / Enter next shot · ← previous · 1–8 jump to part · ↑ ↓ speed · P perform/flow · S score · H hide UI · L foot lines (perform) · F fullscreen · drag on the dome to draw a line that sounds · click for an accent (each shot has its own) · shift-drag to turn the view · wheel to tilt · Alt-drag to move the camera · Alt+wheel camera height · Shift+arrows move · PgUp/PgDn height · 0 resets the camera</p>
+  </div>
+</aside>
+<div id="toast" role="status"></div>
+<script>
+  // if the film fails to load, say so on the page instead of leaving a black dome
+  addEventListener('error', (e) => { if (window.__film) { if (window.__errShown) return; window.__errShown = 1;   // a runtime error: show it once, small
+      const d = document.createElement('div'); d.textContent = 'Error: ' + (e.message || e.error) + ' (the console, F12, has details)'; d.style.cssText = 'position:fixed;left:12px;top:12px;max-width:60vw;padding:8px 12px;background:#2a1414;color:#f4f1ea;border:1px solid #c63a2f;border-radius:6px;font:12px/1.4 system-ui;z-index:99'; document.body.append(d); setTimeout(() => d.remove(), 15000); return; }
+    const d = document.createElement('div'); d.id = 'loadErr';
+    d.textContent = 'The film could not load: ' + (e.message || 'a file failed') + '. Reload the page; if it stays, the console (F12) has the details.';
+    d.style.cssText = 'position:fixed;left:50%;top:40%;transform:translateX(-50%);max-width:520px;padding:16px 20px;background:#2a1414;color:#f4f1ea;border:1px solid #c63a2f;border-radius:8px;font:14px/1.4 system-ui;z-index:99';
+    document.body ? document.body.append(d) : addEventListener('DOMContentLoaded', () => document.body.append(d)); }, true);
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

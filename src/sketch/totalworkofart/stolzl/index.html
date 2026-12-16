@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gunta Stölzl's Weaving</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#ccc}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(0,0,0,.82);z-index:5;text-align:center}
+  #start h1{font:300 28px/1.2 Georgia,serif;color:#eee;margin:0;letter-spacing:.04em}
+  #start p{margin:0;color:#888;max-width:440px}
+  button,select,input{font:inherit;color:#ddd;background:#1b1b1b;border:1px solid #444;border-radius:4px;padding:3px 7px}
+  button:hover{background:#2a2a2a}
+  #begin{font-size:16px;padding:10px 26px;border-color:#888}
+  #panel{position:fixed;top:10px;right:10px;width:290px;max-height:calc(100vh - 20px);overflow:auto;background:rgba(12,12,12,.9);border:1px solid #333;border-radius:8px;padding:10px 12px;z-index:6}
+  #panel.hidden{display:none}
+  #closePanel{position:sticky;top:0;float:right;font-size:18px;line-height:1;padding:4px 10px;margin:-4px -6px 0 0;z-index:1}
+  #menuBtn{position:fixed;top:10px;right:10px;z-index:6;font-size:18px;padding:6px 11px;opacity:.5;display:none}
+  #panel.hidden ~ #menuBtn{display:block}
+  :fullscreen #menuBtn{opacity:.12}
+  #menuBtn:hover{opacity:1}
+  #panel h2{font-size:12px;margin:10px 0 5px;color:#fff;font-weight:600;border-top:1px solid #2a2a2a;padding-top:8px}
+  #panel h2:first-child{border:0;margin-top:0;padding-top:0}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+  .row label{display:flex;gap:4px;align-items:center}
+  #tc{font-size:15px;color:#fff}
+  #scrub{width:100%}
+  .scenes button{padding:2px 6px}
+  .sceneHead{width:100%;text-align:left}
+  .scenes button.on,.sceneHead.on{border-color:#ddd;color:#fff}
+  #status{color:#8a8;white-space:pre-wrap}
+  #status.warn{color:#da6}
+  .muted{color:#777}
+  kbd{background:#222;border:1px solid #444;border-radius:3px;padding:0 3px}
+  #stage{position:fixed}
+
+  #view{position:relative;width:min(100vw,100vh);height:min(100vw,100vh)}
+  #view canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none}
+  #over{pointer-events:none}
+  :fullscreen #view{cursor:none}
+  #scrub{box-sizing:border-box;margin:0}
+  button.on{border-color:#ddd;color:#fff;background:#3a3a3a}
+</style>
+<style>
+  /* the two buttons every film shares, in the look of domebase's corner; they, the guides and the pointer go away while nobody moves the mouse */
+  #corner{position:fixed;right:0;top:0;z-index:9;font:400 14px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;transition:opacity .35s}
+  #corner .bar{display:flex;justify-content:flex-end}
+  #corner a,#corner button{all:unset;box-sizing:border-box;cursor:pointer;color:#fff;background:#000}
+  #corner .bar>*{padding:8px 14px;border-left:2px solid #fff;border-bottom:2px solid #fff;font-weight:700}
+  #corner a[hidden]{display:none}
+  #corner a:hover,#corner button:hover,#corner button.on{background:#fff;color:#000}
+  #corner a:focus-visible,#corner button:focus-visible{outline:2px solid #fff;outline-offset:-5px}
+  #sceneMenu{width:min(290px,100vw);margin-left:auto;max-height:calc(100vh - 40px);overflow:auto;background:#000;border-left:2px solid #fff;border-bottom:2px solid #fff;box-sizing:border-box}
+  #sceneMenu[hidden]{display:none}
+  #sceneMenu button{display:block;width:100%;padding:6px 14px}
+  #sceneMenu .settings{border-top:1px solid #666;color:#bbb}
+  body.idle #corner{opacity:0;pointer-events:none}
+  body.idle,body.idle #stage *{cursor:none!important}
+  body:not(.idle) #stage *{cursor:auto!important}
+  #menuBtn{display:none!important}
+  #panel{top:46px!important;max-height:calc(100vh - 56px)!important;box-sizing:border-box}
+  #start{background:#000!important}
+  #start h1{padding:0 20px}
+  #begin:disabled{opacity:.35}
+</style>
+<script>
+/* Each film sets window.__film = {scenes: [[seconds, name], …], seek(t), time()}. Here: the corner, the scene menu and the hiding. */
+(()=>{
+  const $=id=>document.getElementById(id),started=()=>$('start').style.display==='none';
+  window.__guides=()=>started()&&!document.body.classList.contains('idle');
+  let timer=0,x=-1,y=-1;
+  const busy=()=>!started()||!$('sceneMenu').hidden||!$('panel').classList.contains('hidden');
+  const wake=()=>{document.body.classList.remove('idle');clearTimeout(timer);timer=setTimeout(rest,2500);};
+  const rest=()=>{if(busy())timer=setTimeout(rest,1000);else document.body.classList.add('idle');};
+  addEventListener('pointermove',e=>{if(e.clientX===x&&e.clientY===y)return;x=e.clientX;y=e.clientY;wake();},true);
+  addEventListener('pointerdown',e=>{wake();if(!$('sceneMenu').hidden&&!$('corner').contains(e.target))toggle(false);},true);
+  function toggle(open){
+    const m=$('sceneMenu');m.hidden=!open;$('scenesBtn').classList.toggle('on',open);$('scenesBtn').setAttribute('aria-expanded',open);if(!open)return;
+    $('panel').classList.add('hidden');m.textContent='';const F=window.__film;
+    if(F){const t=F.time(),now=F.scenes.reduce((a,s,i)=>t>=s[0]-.4?i:a,-1);
+      F.scenes.forEach(([at,name],i)=>{const b=document.createElement('button');b.textContent=name;b.className=started()&&i===now?'on':'';b.onclick=()=>go(at);m.append(b);});}
+    const s=document.createElement('button');s.textContent='Settings';s.className='settings';s.onclick=()=>{toggle(false);$('panel').classList.remove('hidden');};m.append(s);
+  }
+  async function go(at){
+    if(!started()){if($('begin').disabled)return;window.__film.seek(at);$('begin').click();while(!started()||!window.__film.ready())await new Promise(r=>setTimeout(r,30));}
+    toggle(false);window.__film.seek(at);wake();
+  }
+  addEventListener('DOMContentLoaded',()=>{
+    $('panel').classList.add('hidden');if(location.protocol==='file:')$('backBtn').hidden=true;      // opened as a file there is no menu to go back to
+    $('scenesBtn').onclick=()=>toggle($('sceneMenu').hidden);
+    $('corner').addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);if(e.key==='Enter'||e.key===' ')e.stopPropagation();});
+    wake();
+  });
+})();
+</script>
+</head>
+<body>
+<div id="stage"><div id="view"><canvas id="over" width="1024" height="1024"></canvas></div></div>
+
+<div id="start">
+  <h1>Gunta Stölzl's Weaving</h1>
+  <button id="begin" disabled>Begin</button>
+</div>
+
+<div id="panel">
+  <button id="closePanel" title="Hide panel (Esc or `)">×</button>
+  <h2>Transport</h2>
+  <div class="row"><span id="tc">00:00.0</span> <span id="sceneName" class="muted">not started</span></div>
+  <input id="scrub" type="range" min="0" max="100" step="0.1" value="0" aria-label="Film position">
+  <div class="row"><button id="restart">⏮</button><button id="play">▶︎ / ❚❚</button><button id="fs">Fullscreen</button></div>
+  <div id="scenes"></div>
+
+  <h2>Audio output</h2>
+  <div class="row"><select id="mode" aria-label="Audio output">
+    <option value="stereo">Device · stereo fold-down</option>
+    <option value="multi">Device · 12 discrete channels</option>
+    <option value="ndi">NDI · 12 channels (via bridge)</option>
+  </select></div>
+  <div class="row"><select id="sink" style="max-width:200px" aria-label="Device"><option value="">Default output</option></select><button id="names" title="Ask for device names">names</button></div>
+  <div class="row">NDI bridge <input id="ndiUrl" style="width:150px" aria-label="NDI bridge address"></div>
+  <div class="row"><label><input type="checkbox" id="ndiMon"> monitor stereo locally</label></div>
+  <div class="row"><label><input type="checkbox" id="ndiVid"> also send video over NDI</label></div>
+  <div class="row">Volume <input id="vol" type="range" min="0" max="1.5" step="0.01" value="0.9" aria-label="Volume"></div>
+  <div id="status">—</div>
+
+  <h2>Picture</h2>
+  <div class="row">Domemaster <select id="res" aria-label="Domemaster size"><option>1024</option><option selected>2048</option><option>3072</option><option>4096</option></select> px</div>
+  <div class="row"><label><input type="checkbox" id="autoRes" checked> lower it live when playback is slow</label> <span id="liveRes" class="muted"></span></div>
+  <div class="row"><label><input type="checkbox" id="guides" checked> guides (while the mouse moves, not in fullscreen)</label></div>
+  <div class="row"><label><input type="checkbox" id="spk"> speaker meters</label></div>
+
+  <h2>Render out</h2>
+  <div class="row">Range <select id="rRange" style="max-width:210px" aria-label="Range"><option value="">whole film</option></select></div>
+  <div class="row">Frames at <select id="fps" aria-label="Frames per second"><option>24</option><option selected>30</option><option>60</option></select> fps <button id="rFrames">PNG frames…</button></div>
+  <div class="row"><button id="rAudio">12-channel WAV</button><button id="rStereo">stereo WAV</button></div>
+  <div id="rStatus" class="muted">Frames use the Domemaster size above.</div>
+
+  <h2>Keys</h2>
+  <div class="muted"><kbd>Space</kbd> play/pause · <kbd>Enter</kbd> fullscreen · <kbd>`</kbd> panel · <kbd>Shift</kbd>+<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> part · <kbd>←</kbd><kbd>→</kbd> scenes · <kbd>Home</kbd> restart · <kbd>3</kbd> meters · <kbd>4</kbd> guides</div>
+</div>
+
+<nav id="corner"><div class="bar"><a id="backBtn" href="../../">back</a><button id="scenesBtn" aria-expanded="false">scenes</button></div><div id="sceneMenu" hidden></div></nav>
+<button id="menuBtn" title="Show panel (`)">☰</button>
+
+<script>addEventListener('error',e=>{const b=document.getElementById('begin');if(b.disabled)b.textContent='Could not start: '+(e.message||'a script failed to load (three.js needs internet)');},true);</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const CONFIG = {
+  resolution: 2048,          // domemaster canvas size (square)
+  masterVolume: 0.9,
+  level: 1.8,                  // loudness of the threads before the limiter
+  latencyHint: 'interactive',
+  sampleRate: 48000,
+  speakers: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330], // degrees clockwise on the image from front; channel i = speakers[i]
+  focus: 16,                 // how tightly a thread's sound sits in its nearest speaker
+  stereoWidth: 0.9,
+  ndi: { url: 'ws://127.0.0.1:9870', block: 1024, video: false, videoSize: 1024, videoFps: 30, monitor: true },
+};
+const $ = (id) => document.getElementById(id), PI = Math.PI;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, mod = (a, n) => ((a % n) + n) % n;
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = (a, b = 0, c = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647 ^ 0x5bd1e995); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+
+/* =====================================================================
+   THE RULE — up(i, J) says whether warp thread i lies over weft row J.
+   rule → form → glitch. Every glitch is an operation on thread numbers, so the
+   result can always be woven: it is an error in the program, never in the picture.
+   ===================================================================== */
+const RULES = { plain: (i, j) => (i + j) & 1, twill: (i, j) => ((i - j) & 3) < 2, herringbone: (i, j) => (((i >> 4) & 1 ? ~i : i) - j & 3) < 2, basket: (i, j) => ((i >> 1) + (j >> 1)) & 1, satin: (i, j) => ((i + 3 * j) & 7) === 0, 'satin, warp on top': (i, j) => ((i + 3 * j) & 7) !== 0, blocks: (i, j) => (((i >> 3) ^ (j >> 3)) & 1 ? (i + j & 3) !== 0 : (i + j & 3) === 0) };
+const FORMS = { none: () => false, circle: (x, y) => x * x + y * y < 0.19, rings: (x, y) => { const r = Math.hypot(x, y); return r < 0.48 && Math.floor(r * 12.5) % 2 === 0; }, square: (x, y) => Math.max(Math.abs(x), Math.abs(y)) < 0.36, triangle: (x, y) => y > -0.38 && y < 0.4 && Math.abs(x) < (0.4 - y) * 0.56, 'circle, square, triangle': (x, y, n) => FORMS[['circle', 'square', 'triangle'][mod(n, 3)]](x, y), stripes: (x) => x < 0, diagonal: (x, y) => mod(x + y, 1) < 0.5 };
+const RK = Object.keys(RULES), FK = ['circle', 'square', 'triangle', 'rings', 'stripes', 'diagonal', 'circle, square, triangle'];
+const CA = [30, 90, 110, 150].map((R, n) => { const N = 128, MASK = 127, a = new Uint8Array(N * N); a[64] = 1; for (let i = 0; i < N; i++) if (hash(i, n, 77) < 0.12) a[i] = 1; for (let y = 1; y < N; y++) for (let i = 0; i < N; i++) a[y * N + i] = (R >> (a[(y - 1) * N + ((i - 1) & MASK)] << 2 | a[(y - 1) * N + i] << 1 | a[(y - 1) * N + ((i + 1) & MASK)])) & 1; return a; });
+/* =====================================================================
+   THE PALETTE — one set of thirteen colours for the whole film, sampled from three of Gunta Stölzl's watercolours and taken to full strength.
+   White paper, navy, cobalt, orange and yellow are nearly always there; the others join and leave. No red before 4.4. A LOOK says which of them the warp
+   carries and which the weft brings, as [colour, number of threads]. One side is dark and the other bright, so every pattern stays readable whichever two meet.
+   ===================================================================== */
+const PAL = Object.fromEntries(Object.entries({ white: '#f8f2e6', yellow: '#f7bb17', orange: '#f07c12', vermilion: '#e33d1c', pink: '#f39a98', burgundy: '#84152f', lilac: '#a077bd', cobalt: '#1c4fb0', navy: '#1d2a58', teal: '#0d7f8a', emerald: '#25a67c', olive: '#858a1c', ink: '#14141c' }).map(([k, v]) => [k, rgb(v)]));
+const LOOKS = {
+  loom: ['navy 24 cobalt 16 teal 8 lilac 16', 'orange 16 yellow 8 orange 24 white 4 orange 12'],
+  cards: ['navy 16 ink 4 cobalt 12 white 4 lilac 16 ink 4 cobalt 8', 'orange 12 white 12 orange 16 ink 4 yellow 12 white 8'],
+  grid: ['ink 16 navy 8 cobalt 16 navy 8 ink 8 teal 8', 'white 16 orange 8 white 8 yellow 8 white 16 orange 8'],
+  night: ['navy 24 cobalt 16 ink 8 cobalt 16', 'white 12 emerald 8 white 8 yellow 4 white 12 emerald 4'],
+  dusk: ['navy 24 lilac 16 cobalt 16 ink 8', 'white 8 orange 16 yellow 8 emerald 8 white 8'],
+  bloom: ['navy 24 burgundy 16 cobalt 16 navy 8', 'orange 16 pink 8 yellow 16 white 8 vermilion 8 emerald 8'],
+  fair: ['yellow 32 white 16 pink 16', 'navy 16 vermilion 16 cobalt 16 burgundy 16 teal 16 navy 16'],
+  fair2: ['white 32 orange 16 yellow 16', 'cobalt 16 teal 16 burgundy 16 ink 8 navy 16 emerald 8 cobalt 16'],
+  fair3: ['pink 32 ink 8 white 24', 'cobalt 16 vermilion 16 olive 8 navy 16 burgundy 16 teal 8'],
+  water: ['navy 24 cobalt 16 teal 24', 'white 16 yellow 16 pink 8 white 8'],
+  fire: ['burgundy 32 navy 16 ink 16', 'orange 16 pink 16 yellow 8 vermilion 8 white 8'],
+  paper: ['cobalt 16 vermilion 16 navy 16 burgundy 16', 'white 24 yellow 16 pink 8'],
+  all: ['navy 16 cobalt 16 teal 8 burgundy 16 cobalt 8', 'white 16 orange 16 yellow 16 pink 8 lilac 8'],
+  last: ['navy 24 cobalt 24 teal 8 lilac 16', 'orange 16 vermilion 8 orange 24'],
+};
+const lookMemo = new Map();
+function lists(look) { let L = lookMemo.get(look); if (L) return L; const [w, f] = LOOKS[look].map((q) => { const a = q.split(' '), o = []; for (let i = 0; i < a.length; i += 2) o.push([PAL[a[i]], +a[i + 1]]); return o; }), run = (l, n) => { const o = []; do for (const [c, k] of l) for (let z = 0; z < k; z++) o.push(c); while (o.length < n); return n ? o.slice(0, n) : o; };
+  const W = run(w, 128), uniq = (l) => [...new Set(l.map((q) => q[0]))]; L = { W, F: run(f, 0), by: W.map(lum), w: uniq(w), f: uniq(f) }; lookMemo.set(look, L); return L; }
+
+
+/* =====================================================================
+   THE SCORE — everything that happens, in score seconds. PACE says how quickly the film goes through them.
+   There is one cloth for the whole film. Its rows are numbered from 0; a row is woven once and never
+   changes. CUES say which program the rows read from a given moment on, so a change of colour or pattern
+   always arrives through the working edge. CURVES are the things that glide: view, thread, speed.
+   ===================================================================== */
+const FILM_START = -8, FILM_END = 275.8;                                          // second 0 is where the weaving begins; before it a white point comes down from the zenith, becomes the shuttle and travels to the loom
+const SCORE_END = 350;                                                           // HOLD, CUES, CURVES and the ramps in the picture are score seconds; SCENES, FILM_START, FILM_END and everything outside (transport, export) are film seconds
+const HOLD = [123, 193], SOLO = 116, DANCE = [147, 190], PART = 314, CURL = 324, OUT = 336;         // the cloth stands still · from SOLO on the music has its own pulse · the end: the threads part, nine in the middle curl up, and are pulled out of sight one by one
+const SCENES = [
+  { k: 'loom', part: 'line', t0: FILM_START, name: 'Shuttle and cloth', note: 'blue warp, orange weft' },
+  { k: 'code', part: 'line', t0: 42, name: 'Code becomes cloth', note: 'twill, rings, herringbone' },
+  { k: 'circle', part: 'line', t0: 72, name: 'Circle loom', note: 'night blue and white' },
+  { k: 'inter', part: 'space', t0: 94.6, name: 'Interference', note: 'three layers' },
+  { k: 'forms', part: 'space', t0: 115.17, name: 'Cube, pyramid, ball', note: 'the glitches; they move to the music' },
+  { k: 'room', part: 'inside', t0: 168.8, name: 'Inside the cube', note: 'every wall its own pattern' },
+  { k: 'endless', part: 'inside', t0: 214.8, name: 'Endless', note: 'all patterns, then the threads part' },
+];
+const PART_KEYS = ['line', 'space', 'inside'], PART_NAMES = { line: 'The loom', space: 'Cloth becomes space', inside: 'Inside the program' };
+const BASE = { look: 'loom', rule: 'satin', form: 'circle', size: 32, mix: 0, vary: 0, seed: 1, root: 0 };
+const CST = 'circle, square, triangle';
+const CUES = [
+  [0, { look: 'loom', form: CST }],
+  [17, { look: 'loom', form: 'diagonal', rule: 'herringbone' }],
+  [27, { look: 'cards', form: 'square' }],
+  [36, { look: 'cards', form: CST, seed: 2 }],
+  [45, { look: 'grid', form: 'diagonal', size: 64, rule: 'twill', seed: 2 }],
+  [54, { look: 'grid', form: 'rings', size: 64, seed: 2, root: -3 }],
+  [63, { look: 'cards', form: 'triangle', size: 32, rule: 'herringbone', seed: 2, root: -8 }],
+  [72, { look: 'cards', form: 'rings', size: 64, seed: 2, root: -3 }],
+  [80, { look: 'dusk', form: 'square', size: 32, rule: 'basket', seed: 3, root: -3 }],
+  [88, { look: 'night', form: 'circle', seed: 3, root: -5 }],
+  [97, { look: 'night', form: 'diagonal', size: 64, seed: 3, root: -5 }],
+  [106, { look: 'bloom', rule: 'basket', form: 'stripes', seed: 4, root: 0 }],
+  [123.5, { look: 'bloom', rule: 'basket', form: 'circle', seed: 4, root: 5 }],
+  [129, { look: 'fair', form: 'diagonal', size: 32, rule: 'twill', seed: 5, root: 3 }],
+  [143, { look: 'fair', form: 'square', size: 32, seed: 5, root: 3 }],
+  [150, { look: 'fair2', form: 'circle', size: 32, seed: 5, root: -2 }],
+  [159, { look: 'fair2', form: 'rings', size: 64, rule: 'herringbone', seed: 6, root: -2 }],
+  [168, { look: 'fair3', form: CST, size: 32, seed: 6, root: 3 }],
+  [178, { look: 'fair', rule: 'blocks', form: 'rings', size: 64, seed: 6, root: -2 }],
+  [203, { cube: true, look: 'paper', form: 'circle', vary: 0.7, seed: 8, root: -3 }],
+  [219, { cube: true, look: 'all', form: 'circle', vary: 0.75, seed: 8, root: -3 }],
+  [233, { cube: true, look: 'water', form: 'square', vary: 0.8, seed: 9, root: 2 }],
+  [245, { cube: true, look: 'night', form: 'stripes', vary: 0.7, seed: 9, root: -5 }],
+  [256, { cube: true, look: 'fire', form: 'rings', vary: 0.7, seed: 9, root: -5 }],
+  [267, { cube: true, look: 'all', form: 'diagonal', vary: 0.75, seed: 9, root: 5 }],
+  [278, { end: true, look: 'cards', form: CST, size: 64, mix: 0.4, vary: 0.35, seed: 7, root: 0 }],
+  [291, { end: true, look: 'all', form: CST, size: 64, mix: 0.5, vary: 0.5, seed: 7, root: -5 }],
+  [306, { end: true, stripe: true, look: 'last', form: CST, mix: 0.4, vary: 0.4, seed: 7, root: 0 }],             // the colours of the beginning are back, and a pale stripe of nine warps comes in: the threads that will be left
+].map(([t, p]) => ({ t, p: { ...BASE, ...p } }));
+// film seconds per score second: 4.2 in 30 s, the discs become bodies in 10 s instead of 23, and inside the cube everything after the first 24 s takes 22 s instead of 68
+const CURVES = {
+  pace: [[42, 1], [46, 0.6302], [83, 0.6302], [87.2, 1], [129, 1], [131, 0.3659], [149, 0.3659], [152, 1], [221, 1], [227, 0.264], [284, 0.264], [289, 1]],
+  speed: [[0, 0], [1.6, 0], [4, 1.35], [25, 1.7], [38, 7.2], [49, 7.2], [60, 7], [80, 7], [90, 6.5], [106, 6.5], [116, 4], [123, 0], [193, 0], [205, 9], [221, 16], [233, 42], [245, 52], [262, 66], [284, 84], [302, 92], [308, 92], [314.6, 0]], // rows per film second, as spin and beat are too; the loom gathers speed once the first forms are there; inside the cube the rewriting gets faster and faster
+  beat: [[116, 4], [128, 5], [140, 5], [146, 6.6], [191, 6.6], [201, 6.5], [245, 7.5], [289, 9], [306, 10.5], [314, 7], [326, 3], [336, 2]], // what the music reads per film second, from SOLO on; steady while the three bodies dance
+  spin: [[0, 0], [57, 0], [64, 1.4], [107.2, 1.6], [123, 0]],     // threads per second round the ring
+  tilt: [[-3, -14], [-1.2, -14], [2.4, 4], [42, 4], [58, 0], [191, 0], [209, -30], [287, -30], [307, 0]],
+  yaw: [[0, 0], [207, 0], [225, 16], [259, -16], [289, 0]],
+  open: [[0, 0.1], [109, 0.1], [120, 0.55], [130, 0.55], [136.6, 0.1], [187.9, 0.06], [312, 0.1], [336, 0.14]],
+  thick: [[0, 0], [80, 0], [92.1, 0.15], [107.2, 0.15], [118, 0.3], [130, 0.3], [137.9, 0], [160, 0], [169.2, 0.2], [197, 0.1], [287, 0.1], [300, 0.15], [306, 0.15], [312, 0]],
+  curve: [[0, 0], [82, 0], [93.8, 0.1], [129, 0.1], [133.5, 0]],
+  exp: [[0, 0], [42, 0], [66, 0.1], [128, 0.1], [136.6, 0], [197, 0.05], [300, 0.1], [306, 0.1], [312, 0]],
+};
+const D2R = Math.PI / 180, smooth01 = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); }, ramp = (t, a, b) => smooth01((t - a) / (b - a));
+function curve(k, t) { const c = CURVES[k]; let i = 0; while (i < c.length - 1 && c[i + 1][0] <= t) i++; if (i === c.length - 1) return c[i][1]; return lerp(c[i][1], c[i + 1][1], ramp(t, c[i][0], c[i + 1][0])); }
+
+/* clocks: how far something has come at time t. Summed once in small fixed steps, so any moment can be looked up directly */
+const TS = 0.02, TN = Math.round(SCORE_END / TS) + 200, CL = { film: new Float64Array(TN + 1), pos: new Float64Array(TN + 1), spin: new Float64Array(TN + 1), clock: new Float64Array(TN + 1), mus: new Float64Array(TN + 1) };
+let cueRow = [], scroll = 0, rowHold = 0, rowEnd = 0, rowLanes = 0;
+const at = (a, t) => { const x = clamp(t / TS, 0, TN - 1e-6), i = Math.floor(x); return a[i] + (a[i + 1] - a[i]) * (x - i); };
+const posAt = (t) => at(CL.pos, t), speedAt = (t) => curve('speed', t);
+// as the weaving speeds up the shed closes and the shuttle fades into the cloth: no flicker, only the cloth pouring out
+const calmAt = (t) => Math.max(ramp(t, 29, 35), clamp((speedAt(t) - 3) / 3));
+function timeOf(p, a = CL.pos) { if (p < 0) return 0; if (p >= a[TN]) return SCORE_END + 10; let lo = 0, hi = TN; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= p) lo = m; else hi = m; } return (lo + (p - a[lo]) / Math.max(1e-9, a[hi] - a[lo])) * TS; }
+const filmOf = (t) => (t < 0 ? t : at(CL.film, t)), scoreOf = (f) => (f < 0 ? f : timeOf(f, CL.film)); // score seconds to film seconds and back; before second 0 they are the same
+function clocks() {
+  const c = CL;
+  for (let i = 0; i < TN; i++) { const t = (i + 0.5) * TS, f = curve('pace', t) * TS, v = speedAt(t) * f; c.film[i + 1] = c.film[i] + f; c.pos[i + 1] = c.pos[i] + v; c.spin[i + 1] = c.spin[i] + curve('spin', t) * f; c.clock[i + 1] = c.film[i + 1];
+    c.mus[i + 1] = c.mus[i] + (t < SOLO ? 0 : curve('beat', t) * f); }
+  cueRow = CUES.map((q) => (q.t === 0 ? -1e9 : Math.ceil(posAt(q.t)))); const rowAt = (t) => Math.ceil(posAt(t));
+  rowEnd = rowAt(278); rowHold = Math.floor(posAt(HOLD[0] + 1)) + 3; rowLanes = rowHold - 300;
+  scroll = Math.round(posAt(HOLD[0] + 1) / 64) * 64;                             // the forms lie square to the edges of the cube
+}
+const CE = CUES.findIndex((q) => q.p.end), progs = [], GLITCHES = ['shift', 'xor', 'crush', 'automaton', 'sort', 'error', 'feedback', 'arithmetic', 'tear'], GLITCH_FROM = 140; // the glitches belong to the three bodies: they begin once these are there and end before the cube opens
+const cueAt = (J) => { let i = 0; while (i < CUES.length - 1 && cueRow[i + 1] <= J) i++; return i; };
+/* the program that row J reads, and the one that is read at time t */
+function prog(J, endless = false) { let i = cueAt(J); if (endless && i < CE) i = CE; return progOf(i); }
+const cueOf = (t) => { let i = 0; while (i < CUES.length - 1 && CUES[i + 1].t <= t) i++; return i; }, held = (t) => t >= HOLD[0] && t < HOLD[1];
+const progAt = (t) => held(t) ? progOf(cueOf(t)) : prog(Math.floor(posAt(t)), t > 283);
+const progOf = (i) => progs[i] ??= { ...CUES[i].p, id: i, C: lists(CUES[i].p.look) };
+
+/* =====================================================================
+   THE WEAVER — writes rows. Row J is the same whenever and however often it is written.
+   ===================================================================== */
+const N = 128, MASK = N - 1, M = 256, MM = M - 1, LANES = 6, OFF = [0, 43, -43, -21, 21, 64];
+class Weaver {
+  constructor() { this.px = new Uint8Array(N * LANES * M * 4); this.wf = new Uint8Array(M * LANES * 4); this.lanes = OFF.map((off, f) => ({ f, off, key: '' })); this.R = NaN; }
+  // rows R-need … R-1 are there afterwards
+  ensure(R, need = M, back = M) { if (R <= this.R && R - need >= Math.max(this.lo, this.R - M)) return false; if (!(R >= this.R && R - this.R < 300 && this.lo <= R - need)) { this.R = this.lo = R - back; } while (this.R < R) this.step(this.R++); return true; }
+  step(J) { for (const l of this.lanes) { if (l.f === 0 || J >= rowLanes) this.lane(l, J); } }
+  // inside the cube every face is its own cloth: each time it is rewritten it may choose a new rule and form, and lays out the colours of the look anew
+  ctx(l, J, o) { if (!o.cube) return o; const gen = J >> 7, key = gen + '|' + o.id; if (l.key === key) return l.c; l.key = key; const h = (n) => hash(gen, l.f, o.seed * 31 + n), v = o.vary;
+    const c = l.c = { ...o, seed: o.seed + gen * 17 + l.f * 5, rule: h(1) < v ? RK[Math.floor(h(2) * RK.length)] : o.rule, form: h(3) < v ? FK[Math.floor(h(4) * FK.length)] : o.form, size: h(5) < v ? [16, 32, 64, 128][Math.floor(h(6) * 4)] : o.size };
+    const C = c.C = { ...o.C }, pick = (a, n) => a[Math.floor(h(n) * a.length)], wd = [32, 64, 128][Math.floor(h(9) * 3)], fd = [16, 32, 64][Math.floor(h(10) * 3)];
+    C.W = C.W.map((_, i) => pick(C.w, 20 + Math.floor(i / wd))); C.F = Array.from({ length: N }, (_, j) => pick(C.f, 30 + Math.floor(j / fd))); C.by = C.W.map(lum); return c; }
+  lane(l, J0) { const J = J0 + l.off, y = J & MM, k0 = (y * N * LANES + l.f * N) * 4, P = prog(J0), o = this.ctx(l, J, P), { W, F } = o.C;
+    if (J0 < 0) { for (let i = 0; i < N; i++) { const c = W[i], k = k0 + i * 4; this.px[k] = c[0]; this.px[k + 1] = c[1]; this.px[k + 2] = c[2]; this.px[k + 3] = 255; } this.wf.fill(0, (l.f * M + y) * 4, (l.f * M + y) * 4 + 4); return; } // before the first row there is only warp
+    const s = o.seed, rule = RULES[o.rule], form = FORMS[o.form], wc = F[mod(J, F.length)];
+    for (let i = 0; i < N; i++) { let S = o.size; if (o.mix > 0 && hash(i >> 6, J >> 6, s + 31) < o.mix) S = [16, 32, 8][Math.floor(hash(i >> 5, J >> 5, s + 32) * 3)];
+      const tx = Math.floor(i / S), ty = Math.floor(J / S), on = form((i + 0.5) / S - tx - 0.5, (J + 0.5) / S - ty - 0.5, tx + ty), up = on ? ((i + 3 * J) & 7) !== 0 : o.form !== 'none' && o.rule === 'plain' ? ((i + 5 * J) & 7) === 0 : !!rule(i, J), c = W[i], k = k0 + i * 4;
+      this.px[k] = c[0]; this.px[k + 1] = c[1]; this.px[k + 2] = c[2]; this.px[k + 3] = up ? 255 : 0; }
+    const b = hash(J >> 1, s, 91); this.wf.set([...wc, b < 0.3 ? 90 : b < 0.6 ? 170 : 255], (l.f * M + y) * 4); }
+}
+/* ENDLESS CLOTH — thread and row numbers never start again. Each field of 32 × 32 asks the seed what it is:
+   size, form and rule. */
+const STRIPE = [0, 1, 0, 0, 1, 0, 0, 1, 0].map((q) => (q ? PAL.white : PAL.yellow));
+class Endless {
+  constructor() { this.px = new Uint8Array(M * M * 4); this.wf = new Uint8Array(M * 4); this.R = NaN; this.X = NaN; }
+  ensure(R, X) { let ch = false; if (!(R >= this.R && R - this.R < 200 && X >= this.X && X - this.X < 100)) { this.X = X; this.R = R - M; } if (X > this.X) { const n = X - this.X; for (let J = this.R - M; J < this.R; J++) this.patch(J, X + 128 - n, n); this.X = X; ch = true; } while (this.R < R) { this.patch(this.R++, X - 128, M); ch = true; } return ch; }
+  // rows before R made ahead of time, two at a call, so no single frame is held up; true when all are there
+  prepare(R) { if (!(this.X === 0 && this.R >= R - M && this.R <= R)) { this.X = 0; this.R = R - M; } if (this.R < R) this.ensure(Math.min(R, this.R + 2), 0); return this.R === R; }
+  patch(J, I0, n) { const o = prog(J, true), s = o.seed, { w: Wc, f: Fc } = o.C, y = J & MM, rule0 = RULES[o.rule], wc = Fc[Math.floor(hash(J >> 4, s, 201) * Fc.length)];
+    for (let I = I0; I < I0 + n; I++) { const rx = I >> 5, ry = J >> 5, big = hash(rx >> 1, ry >> 1, s + 1) >= o.mix, bx = big ? rx >> 1 : rx, by = big ? ry >> 1 : ry, v = hash(bx, by, s + 2) < o.vary;
+      const S = big ? o.size : Math.max(8, [16, 32, 8][Math.floor(hash(rx, ry, s + 9) * 3)] * o.size / 64), form = FORMS[v ? FK[Math.floor(hash(bx, by, s + 10) * FK.length)] : o.form], tx = Math.floor(I / S), ty = Math.floor(J / S), on = form((I + 0.5) / S - tx - 0.5, (J + 0.5) / S - ty - 0.5, Math.floor(hash(tx, ty, s + 11) * 3));
+      const t = ((I + 3 * J) & 7) === 0, stripe = o.stripe && I > -5 && I < 5, r2 = v ? RULES[RK[Math.floor(hash(bx, by, s + 13) * RK.length)]] : rule0, up = stripe || on ? !t : o.rule === 'plain' ? t : !!r2(I, J);
+      const c = stripe ? STRIPE[I + 4] : Wc[Math.floor(hash(I >> 4, s, 202) * Wc.length)], k = (y * M + (I & MM)) * 4; this.px[k] = c[0]; this.px[k + 1] = c[1]; this.px[k + 2] = c[2]; this.px[k + 3] = up ? 255 : 0; }
+    const b = hash(J >> 1, s, 91); this.wf.set([...wc, b < 0.3 ? 90 : b < 0.6 ? 170 : 255], y * 4); }
+}
+/* =====================================================================
+   THE STILL CLOTH — from HOLD[0] to HOLD[1] no new rows arrive. The finished cloth stays where it is and is changed in place:
+   all the time bands of it are read again from the present program, and between them the glitches take hold of blocks,
+   always line by line. What a cell shows depends only on the last line that touched it, so any moment can be looked up
+   directly: after a jump the lines are followed backwards until every cell has been found.
+   ===================================================================== */
+const TICKS = 60, EVERY = 30;                                                    // sixty small steps a second; something new begins every half second
+class Still {
+  constructor(lanes) { this.n = lanes; this.px = new Uint8Array(N * LANES * M * 4); this.wf = new Uint8Array(M * LANES * 4); this.gl = new Uint8Array(N * 128); this.cov = new Uint8Array(N * 128 * LANES); this.cw = new Uint8Array(128 * LANES); this.base = new Weaver(); this.k = NaN; this.R = NaN; }
+  // the cloth as it is at time t; from HOLD[1] on new rows are laid over it up to row R
+  to(t, w, R) { const end = Math.round((HOLD[1] - HOLD[0]) * TICKS), K = t >= HOLD[1] ? end : clamp(Math.floor((t - HOLD[0]) * TICKS + 1e-6), 0, end - 1); let ch = false;
+    if (!(K >= this.k && K - this.k < 90)) { this.back(K); ch = true; } else for (; this.k < K; ch = true) this.tick(++this.k, false);
+    if (K === end && w) { if (!(R >= this.R)) { this.back(K); ch = true; } for (; this.R < R; this.R++, ch = true) for (const { f, off } of w.lanes) { const y = (this.R + off) & MM, a = (y * N * LANES + f * N) * 4, b = (f * M + y) * 4; this.px.set(w.px.subarray(a, a + N * 4), a); this.wf.set(w.wf.subarray(b, b + 4), b); } }
+    return ch; }
+  back(K) { this.base.ensure(rowHold); this.px.set(this.base.px); this.wf.set(this.base.wf); this.gl.fill(0); this.cov.fill(0); this.cw.fill(0); this.left = this.n * (N * 128 + 128); for (let k = K; k >= 0 && this.left > 0; k--) this.tick(k, true); this.k = K; this.R = rowHold; }
+  tick(k, back) { const e1 = Math.floor(k / EVERY), e0 = Math.max(0, e1 - 2); for (let a = 0; a <= e1 - e0; a++) { const e = back ? e1 - a : e0 + a, T = HOLD[0] + e * EVERY / TICKS; if (T > HOLD[1] - 2.5) continue; const n = e % 2 ? (T < 128 ? 2 : 3) : 1; for (let b = 0; b < n; b++) { const p = back ? n - 1 - b : b; for (let f = 0; f < this.n; f++) this.block(e, p, f, T, k - e * EVERY, back); } } }
+  block(e, p, f, T, u, back) { const D = e % 2 ? 84 : 54; if (u >= D) return; const o = progOf(cueOf(T)), h = (n) => hash(e * 3 + p, f * 17 + o.seed, 500 + n); let x0 = 0, w = N, r0, H = 16, G = '', up = false, ord = null;
+    if (e % 2 === 0) { const q = e / 2; r0 = (((q & 7) * 5 + Math.floor(hash(q >> 3, f, 499) * 8)) & 7) * 16; } // a band read again: eight of them make the whole cloth
+    else { if (T < GLITCH_FROM) return; G = GLITCHES[Math.floor(h(1) * GLITCHES.length)]; w = [32, 64, 64, 128][Math.floor(h(2) * 4)]; H = [16, 32, 32, 64][Math.floor(h(3) * 4)]; x0 = Math.floor(h(4) * 8) * 16; r0 = Math.floor(h(5) * 16) * 8; up = h(6) < 0.4; }
+    const L = up ? w : H, a = Math.floor(u / D * L), b = Math.floor((u + 1) / D * L); if (a === b) return;
+    if (G === 'sort') { ord = Array.from({ length: w }, (_, i) => (x0 + i) & MASK).sort((i, j) => o.C.by[i] - o.C.by[j] || i - j); }
+    for (let c = 0; c < b - a; c++) { const q = back ? b - 1 - c : a + c, len = up ? H : w; for (let z = 0; z < len; z++) this.cell(o, G, (x0 + (up ? q : z)) & MASK, (r0 + (up ? z : q)) & 127, f, ord ? ord[up ? q : z] : -1, e, back); if (e % 2 === 0) this.weft(o, (r0 + q) & 127, f, back); } }
+  weft(o, r, f, back) { if (back) { if (this.cw[f * 128 + r]) return; this.cw[f * 128 + r] = 1; this.left--; } const J = rowHold - 128 + r + OFF[f], c = o.C.F[mod(J, o.C.F.length)], b = hash(J >> 1, o.seed, 91), v = [...c, b < 0.3 ? 90 : b < 0.6 ? 170 : 255]; this.wf.set(v, (f * M + (J & MM)) * 4); this.wf.set(v, (f * M + ((J + 128) & MM)) * 4); }
+  cell(o, G, i0, r, f, from, e, back) { if (back) { const q = (f * 128 + r) * N + i0; if (this.cov[q]) return; this.cov[q] = 1; this.left--; }
+    const J = rowHold - 128 + r + OFF[f], s = o.seed, g = G; let i = i0, j = J;
+    if (g === 'shift') i += (Math.floor(hash(J >> 2, e, s + 5) * 8) - 4) * 4; else if (g === 'tear') i += (Math.floor(hash(J >> 3, e, s + 5) * 12) - 6) * 4; else if (g === 'error') i = hash(i0 >> 3, e, 6) < 0.5 ? i0 ^ 7 : i0 ^ 2; else if (g === 'xor') { i = i0 ^ ((J >> 2) & 15); j = J ^ ((i0 >> 2) & 15); } else if (g === 'crush') { const q = 1 + Math.floor(hash(e, 8) * 3); i = (i0 >> q << q) + ((i0 >> q) & 1); j = (J >> q << q) + ((J >> q) & 1); }
+    i &= MASK; let S = o.size; if (o.mix > 0 && hash(i >> 6, j >> 6, s + 31) < o.mix) S = [16, 32, 8][Math.floor(hash(i >> 5, j >> 5, s + 32) * 3)];
+    const tx = Math.floor(i / S), ty = Math.floor(j / S), t = ((i + 3 * j) & 7) === 0; let on = FORMS[o.form]((i + 0.5) / S - tx - 0.5, (j + 0.5) / S - ty - 0.5, tx + ty), up;
+    if (g === 'arithmetic') { const x = (i0 & 63) - 32, z = (J & 63) - 32; on = !!(((x * x + z * z) >> 5) & 1); up = on ? !t : t; } else if (g === 'automaton') { on = CA[e & 3][((J >> 1) & MASK) * N + (i0 >> 1)] === 1; up = on ? !t : t; } else { if (g === 'feedback') on = on !== (CA[1][(J & MASK) * N + ((i0 + J) & MASK)] === 1); up = on ? !t : o.form !== 'none' && o.rule === 'plain' ? ((i + 5 * j) & 7) === 0 : !!RULES[o.rule](i, j); }
+    const c = o.C.W[from < 0 ? i0 : from];
+    for (const y of [J & MM, (J + 128) & MM]) { const k = (y * N * LANES + f * N + i0) * 4; this.px[k] = c[0]; this.px[k + 1] = c[1]; this.px[k + 2] = c[2]; this.px[k + 3] = up ? 255 : 0; } if (f === 0) this.gl[r * N + i0] = g ? 1 : 0; }
+}
+clocks();
+
+const HITS = { 2: [0, 8, 14], 3: [3, 6, 11], 0: [4, 12, 15] }, isHit = (k, n) => HITS[k].includes(mod(n, 16));
+function pulse(k, t) { if (t < DANCE[0] || t > DANCE[1] + 2) return 0; let v = 0; const n = Math.floor(at(CL.mus, t)); for (let q = n; q > n - 14; q--) { if (!isHit(k, q)) continue; const h = timeOf(q, CL.mus), x = filmOf(t) - filmOf(h); if (x < 0 || h < DANCE[0] || h > DANCE[1]) continue; v = Math.max(v, smooth01(x / 0.07) * Math.exp(-Math.max(0, x - 0.07) / 0.3)); } return v; }
+/* =====================================================================
+   PAPER — the print pass. The picture is drawn flat into one target (colour; alpha = 0 nothing, .5 a thing in full shadow, 1 a thing in full light;
+   Schlemmer's stage is .4) and this one full-screen pass lays it on paper: three reads of the picture, two of the paper.
+   The paper is a tile made once at the start; it is fixed to the domemaster, so it neither swims nor flickers, and has no seams.
+   ===================================================================== */
+function makePaper(THREE, renderer, depth = true) {
+  const S = 1024, uniforms = { tC: { value: null }, tP: { value: null }, uM0: { value: 0 }, uPt: { value: 0 }, uPx: { value: 1 / 2048 } };
+  const frag = `precision highp float; varying vec2 vUv; uniform sampler2D tC, tP; uniform float uM0, uPx, uPt;
+const vec3 PAP = vec3(.93, .885, .80), SHD = vec3(.40, .30, .52);
+// uM0 < 0: a plain picture without a mask (scenes 1 to 3), where everything that is not black counts as printed
+vec4 T(vec2 p){ if (uM0 >= 0.) return texture2D(tC, p); vec4 c = texture2D(tC, vec2(p.x, 1. - p.y)); c.rgb = pow(c.rgb, vec3(2.2)); c.a = smoothstep(.0, .03, max(c.r, max(c.g, c.b))); return c; }
+float mk(float a){ float l = max(uM0, 0.); return clamp((a - l) / (.5 - l), 0., 1.); }
+void main(){ vec2 uv = vUv, s = uv * 2. - 1.; float r = length(s); if (r > 1.) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  vec4 P = texture2D(tP, uv * 2.), C, A, B; float tooth = P.r - .5, m, t; vec3 ink, bg;
+  uv += (P.ab - .5) * .0022; // the scissors are not perfectly steady
+  C = T(uv); m = mk(C.a); t = clamp(C.a * 2. - 1., 0., 1.); A = T(uv - vec2(.0011, -.0014)); B = T(uv + vec2(-.0065, .0085));
+  // a wash: more pigment in some places than in others
+  float k = uM0 < 0. ? .22 : 1.; // gently in scenes 1 to 3: Albers needs equal colours to stay equal
+  P.b = (texture2D(tP, mat2(.8, .6, -.6, .8) * uv * .68).b - .5) * k; P.g = (P.g - .5) * k;
+  ink = pow(max(C.rgb, .004), vec3(1. + .8 * P.b + .35 * P.g)) * mix(mix(vec3(1.), SHD, .72), vec3(1.), smoothstep(0., 1., t)); ink = mix(ink, PAP * ink * 1.08, uM0 < 0. ? 0. : .5);
+  vec3 wash = vec3(1. + .6 * P.b + .25 * P.g); bg = pow(C.rgb, mix(vec3(1.), wash, smoothstep(.004, .06, max(C.r, max(C.g, C.b)))));
+  // scissors: a bright cut edge towards the light, a hard shadow on whatever lies behind
+  ink = mix(ink, PAP, .8 * smoothstep(.3, .8, m - mk(A.a)) * smoothstep(1., .994, r)) * (1. + .20 * tooth); bg *= mix(vec3(1.), SHD, .75 * mk(B.a)) * (1. + .16 * tooth);
+  vec3 c = mix(bg, ink, m) + .006 * max(tooth, 0.) * (1. - m);
+  if (uPt > 0.) c = mix(c, pow(vec3(.9216, .8963, .8388), wash) * (1. + .16 * tooth), smoothstep(uPt + 3. * uPx, uPt, length(uv * 2. - 1. - vec2(0., -.45)))); // the white point that opens at the end of Stölzl
+  gl_FragColor = vec4(c * smoothstep(1., 1. - 4. * uPx, r), 1.);
+  #include <colorspace_fragment>
+}`;
+  // the paper: r tooth, g blotches, b wide washes, a wobble
+  function sheet() {
+    let seed = 7; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const layer = (cells) => { const out = new Float32Array(S * S); cells.forEach(([n, a]) => { const g = Float32Array.from({ length: n * n }, rnd), k = n / S; for (let y = 0; y < S; y++) { const fy = y * k, y0 = Math.floor(fy), v = fy - y0, sv = v * v * (3 - 2 * v), r0 = y0 % n * n, r1 = (y0 + 1) % n * n; for (let x = 0; x < S; x++) { const fx = x * k, x0 = Math.floor(fx), u = fx - x0, su = u * u * (3 - 2 * u), a0 = x0 % n, a1 = (x0 + 1) % n; out[y * S + x] += a * ((g[r0 + a0] * (1 - su) + g[r0 + a1] * su) * (1 - sv) + (g[r1 + a0] * (1 - su) + g[r1 + a1] * su) * sv); } } });
+      let m = 0, q = 0; for (const v of out) m += v; m /= out.length; for (const v of out) q += (v - m) ** 2; q = Math.sqrt(q / out.length); for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, 127.5 + (out[i] - m) / q * 44)); return out; };
+    const L = [layer([[512, 1], [256, 0.6], [128, 0.25]]), layer([[96, 1], [48, 0.8], [200, 0.5]]), layer([[8, 1], [17, 0.8], [35, 0.45]]), layer([[70, 1], [31, 0.8]])], d = new Uint8Array(S * S * 4); for (let i = 0; i < S * S; i++) for (let c = 0; c < 4; c++) d[i * 4 + c] = L[c][i];
+    const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  }
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat = new THREE.ShaderMaterial({ uniforms, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: frag, depthTest: false, depthWrite: false });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false; scene.add(quad);
+  const rt = new THREE.WebGLRenderTarget(8, 8, { colorSpace: THREE.SRGBColorSpace, depthBuffer: depth });
+  let flat = null, flatW = 0;
+  const pass = (tex, m0, px) => { uniforms.tP.value ??= sheet(); uniforms.tC.value = tex; uniforms.uM0.value = m0; uniforms.uPx.value = 1 / px; renderer.setRenderTarget(null); renderer.render(scene, cam); };
+  return { rt, size: (px) => { if (rt.width !== px) rt.setSize(px, px); return rt; }, pass,
+    canvas2d(c) { if (flatW !== c.width) { flatW = c.width; flat?.dispose(); /* a texture keeps the size it was made with; the film changes size when playback is slow */ flat = new THREE.CanvasTexture(c); flat.flipY = false; flat.generateMipmaps = false; flat.premultiplyAlpha = true; flat.minFilter = THREE.LinearFilter; } flat.image = c; flat.needsUpdate = true; pass(flat, -1, c.width); },
+    point: (r) => { uniforms.uPt.value = r; } };
+}
+
+/* =====================================================================
+   THE PICTURE — each pixel of the domemaster is one direction; its ray is cut with the cloth in the
+   shape the cloth has at that moment, and the thread it meets is drawn. Equidistant, 180°, front at the bottom.
+   Shapes, compiled separately: 0 loom · 1 ring (one layer) · 2 ring (three layers) · 3 bodies and room · 4 endless; 6 is the end, where the cloth becomes loose threads.
+   ===================================================================== */
+const FRAG = `precision highp float; precision highp int; varying vec2 vUv;
+uniform sampler2D uPlan, uWeft, uRad, uPlan2, uWeft2; uniform mat3 uR; uniform vec3 uBG;
+uniform float uHead, uT, uDens, uExp, uOpen, uThick, uCurve, uPx, uMix, uDark, uWarpW, uWeftW, uFollow, uCalm;
+const float PI = 3.14159265; const float N = 128., M = 256.;
+float h1(float n){ return fract(sin(mod(n, 4096.) * 12.9898) * 43758.5453); }
+float cov(float x, float r, float w){ return clamp((r - x) / max(w, 1e-4) + .5, 0., 1.); }
+vec2 tiled(vec2 d){ return d - N * floor(d / N + .5); }
+vec4 PL(ivec2 c, int lane){ return lane > 5 ? texelFetch(uPlan2, c & 255, 0) : texelFetch(uPlan, ivec2((c.x & 127) + lane * 128, c.y & 255), 0); }
+vec4 WF(int y, int lane){ return lane > 5 ? texelFetch(uWeft2, ivec2(y & 255, 0), 0) : texelFetch(uWeft, ivec2(y & 255, lane), 0); }
+// one point of the textile: colour and how much it covers. mode: x cloth, y warp threads alone, z punched card
+vec3 gTint = vec3(0.); float gT = 0., gAhead = 0.; // gAhead: warp that has not been woven yet, so it does not move with every row
+// painted and cut paper: every thread a strip of watercolour paper. gTone: how much light a surface has, in flat steps; paper.js makes the shadow of it
+float gTA = 0., gTone = 1.;
+const vec3 PAP = vec3(.93, .885, .80), SHD = vec3(.40, .30, .52);
+float rnd(float y){ return mix(.62, .93, smoothstep(.45, .25, y)); } // a round thread as two flat tones
+vec4 flatWeave(vec2 f0, vec2 f, vec2 c, vec2 fp, vec3 P, vec3 F, float up, float nx, float ny, float Rw, float Rf, float an, float open){
+  bool w = up > .5; float df = w ? abs(up - ny) : abs(up - nx), side = w ? f0.y : -f0.x, dE = w ? .5 - abs(f0.y) : .5 - abs(f0.x), dS = w ? Rw - abs(f.x) : Rf - abs(f.y), fE = max(w ? fp.y : fp.x, 1e-4), fS = max(w ? fp.x : fp.y, 1e-4), cS = clamp(dS / fS + .5, 0., 1.), h = w ? h1(c.x + 300.) : h1(c.y);
+  vec3 a = w ? P : F, b = w ? F : P, g;
+  a = pow(a, vec3(.8 + .4 * h)) * mix(vec3(1.), SHD, .8 * df * step(0., side) * clamp((.22 - dE) / fE + .5, 0., 1.)); g = mix(b * SHD, PAP, step(0., w ? f0.x : f0.y)); // each strip with its own load of paint; the one on top throws a hard shadow on the one that dives under it
+  float fill = 1. - smoothstep(.12, .35, open); return vec4(mix(g, a, max(cS, 1. - fill)), mix(an, 1., fill)); }
+vec4 weave(vec2 uv, vec2 dx, vec2 dy, vec3 mode, int lane, float open){
+  vec2 fp = vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y))); float far = smoothstep(.45, 1.1, max(fp.x, fp.y));
+  vec2 c = floor(uv), f = uv - c - .5, f0 = f; ivec2 q = ivec2(c); vec4 P = PL(q, lane), F = WF(q.y, lane);
+  float lu = dot(F.rgb, vec3(.3, .59, .11)), lw = dot(P.rgb, vec3(.3, .59, .11)); if (gT > 0.) { F.rgb = mix(F.rgb, gTint * (.75 + .35 * lu), gT); P.rgb = mix(P.rgb, mix(vec3(.03), vec3(.92, .88, .78), smoothstep(.08, .3, lw)) * (.5 + .5 * step(.5, P.a)), gT); }
+  float rw = mix(1., texelFetch(uRad, ivec2(q.x & 127, 0), 0).r, uThick), rf = mix(1., F.a, uThick), up = P.a;
+  float ny = PL(ivec2(q.x, q.y + (f.y > 0. ? 1 : -1)), lane).a, nx = PL(ivec2(q.x + (f.x > 0. ? 1 : -1), q.y), lane).a;
+  float Rw = .47 * rw * (1. - .72 * open) * uWarpW, Rf = .47 * rf * (1. - .72 * open) * uWeftW;
+  float lx = (h1(c.x) - .5) * uExp, ly = (h1(c.y + 99.) - .5) * uExp; f.x += lx * .7 * sin(uv.y * .31 + h1(c.x) * 40. + uT * .6); f.y += ly * .7 * sin(uv.x * .27 + h1(c.y) * 40. + uT * .5);
+  float cw = cov(abs(f.x), Rw, fp.x) * smoothstep(0., .1, uWarpW), cf = cov(abs(f.y), Rf, fp.y) * smoothstep(0., .1, uWeftW);
+  float hw = mix(up, .5 * (up + ny), smoothstep(.1, .5, abs(uv.y - c.y - .5))), hf = 1. - mix(up, .5 * (up + nx), smoothstep(.1, .5, abs(uv.x - c.x - .5)));
+  hw = mix(hw, .85, gAhead); float tw = 1. - smoothstep(.05, .2, max(fp.x, fp.y)); float an = 1. - (1. - cw) * (1. - cf);
+  vec4 Pm, Fm; float cv = 1. - .72 * open;
+  if (lane > 5) { Pm = textureGrad(uPlan2, uv / M, dx / M, dy / M); Fm = textureGrad(uWeft2, vec2(uv.y / M, .5), vec2(dx.y / M, 0.), vec2(dy.y / M, 0.)); }
+  else { Pm = textureGrad(uPlan, vec2((fract(uv.x / N) + float(lane)) / 6., uv.y / M), dx / vec2(N * 6., M), dy / vec2(N * 6., M)); Fm = textureGrad(uWeft, vec2(uv.y / M, (float(lane) + .5) / 6.), vec2(dx.y / M, 0.), vec2(dy.y / M, 0.)); }
+  if (gT > 0.) { float a = dot(Fm.rgb, vec3(.3, .59, .11)), b = dot(Pm.rgb, vec3(.3, .59, .11)); Fm.rgb = mix(Fm.rgb, gTint * (.75 + .35 * a), gT); Pm.rgb = mix(Pm.rgb, mix(vec3(.03), vec3(.92, .88, .78), smoothstep(.08, .3, b)), gT); }
+  float aw = cv * .94 * uWarpW, al = cv * .94 * uWeftW, af = 1. - (1. - aw) * (1. - al), wg = Pm.a * aw / max(Pm.a * aw + (1. - Pm.a) * al, 1e-3); vec4 cloth;
+  { vec4 fl = flatWeave(f0, f, c, fp, P.rgb, F.rgb, up, nx, ny, Rw, Rf, an, open); vec3 av = mix(Fm.rgb, Pm.rgb, wg); av = mix(av, PAP, .05); cloth = vec4(mix(fl.rgb, av, far), mix(fl.a, mix(af, 1., 1. - smoothstep(.12, .35, open)), far)); hw = step(.5, up); }
+  if (mode.x > .999) return cloth;
+  float fat = mix(.3, .95, smoothstep(0., 1., hw)), cc = cov(abs(f.x), .47 * fat, fp.x); float pa = mix(Pm.a, .8, gAhead); if (gAhead > .5) Pm.rgb = P.rgb; vec4 cord = vec4(mix(P.rgb * (.62 + .48 * hw) * (.5 + .5 * rnd(clamp(f.x / (.47 * fat), -1., 1.))), Pm.rgb * (.35 + .6 * pa), far), mix(cc, .3 + .6 * pa, far));
+  float hole = cov(length(f), .36, max(fp.x, fp.y)) * step(.5, up), gap = cov(.5 - abs(f.y), .035, fp.y); vec4 card = vec4(mix(mix(F.rgb, vec3(.8, .66, .44), .55) * (.9 - .25 * gap), P.rgb, hole), 1.); card.rgb = mix(card.rgb, mix(vec3(.75, .62, .42), Pm.rgb, Pm.a * .4), far);
+  return cloth * mode.x + cord * mode.y + card * mode.z; }
+vec2 bend(vec2 uv){ return uCurve * vec2(sin(uv.y * .0981748 + uT * .5) * 3. + sin(uv.y * .0490874 - uT * .3) * 4., sin(uv.x * .0981748 - uT * .4) * 2.5 + sin(uv.x * .0490874 + uT * .35) * 3.); }
+
+#if SHAPE == 0
+// THE LOOM — cloth in front, warp rising from it and passing overhead. The weft crosses completely, is beaten into the cloth, the threads change, it returns.
+// The shuttle is a small lamp, a white ball that lights the threads it passes and draws the weft behind it. uBall: x how far it still is from the loom, y its radius, z how closely we travel with it, w length of the loose end behind it
+uniform vec4 uBall; uniform vec3 uDot; uniform float uPosts, uClk; // uDot: how far above its place in the loom the ball still is, how strongly it shines, and whether the loom is there yet
+float way(float s){ return 40. * pow(clamp((2.2 - s) / 5.2, 0., 1.), 2.2); } // how far the ball is from the loom at second s
+// the loose threads it passes on the way, alternately in front and behind: the simplest weave there is
+vec4 posts(vec3 d, float rl, float e, float cx, float side){ float R = 3. + side * (uBall.y + .3), t = R / rl, x = d.x * t + cx, D = -(x + 5.5); if (uPosts <= 0. || D < .2 || e < -.45) return vec4(0.);
+  float s = 2.2 - 5.2 * pow(min(D / 40., 1.), 1. / 2.2), q = (s + 2.7) / .25, par = side > 0. ? 1. : 0., n = clamp(2. * floor((q - par) / 2. + .5) + par, par, 10. + par), fx = x + 5.5 + way(n * .25 - 2.7), px = t * uPx * 1.6, r = .085 * uPosts, w = max(r, px * .7), y = clamp(fx / r, -1., 1.);
+  vec3 c = PL(ivec2(int(n) * 7 + 3, 0), 0).rgb * (.3 + .75 * rnd(y) + .1 * smoothstep(.3, .1, px / r) * sin(e * 60. + y * 2.2)) * (side > 0. ? .7 : 1.05); return vec4(c, cov(abs(fx), w, px) * min(1., r / w) * smoothstep(3.3, 2.4, e)); }
+vec4 shape(vec3 d){ vec3 col = vec3(0.); float T = 1., den = uDens / 128.;
+  float ph = fract(uHead), row = floor(uHead), e = atan(d.y, -d.z), rl = max(length(d.yz), 1e-3), W = 4.6, ef = .74, es = ef + .34, D = N / (2. * W) * den, go = smoothstep(0., .7, ph), beat = mix(smoothstep(.7, .84, ph), ph, uCalm), p = smoothstep(.84, 1., ph), dir = mod(row, 2.) < .5 ? 1. : -1., xs = dir * mix(-W - .9, W + .9, go), cx = mix(xs * uFollow, xs, uBall.z) - uBall.x;
+  vec3 C0 = vec3(xs - uBall.x - cx, 3. * sin(es + uDot.x), -3. * cos(es + uDot.x)); float r0 = uBall.y * (1. - uCalm), far0 = length(d * length(C0) - C0), lamp = 1.5 * uDot.y * (1. - uCalm) * exp(-far0 * far0 / (14. * r0 * r0 + .3)), halo = uDot.y * (1. - uCalm) * (.3 * exp(-max(far0 - r0, 0.) / (.55 * r0 + .02)) + .05 * exp(-max(far0 - r0, 0.) / (1.7 * r0 + .05)));
+  float g = e > ef ? pow(max(sin(clamp((e - ef) / 1.7, 0., 1.) * PI), 0.), .6) : 0., A = .78 * (1. - uCalm); vec4 po = posts(d, rl, e, cx, -1.); col += po.a * po.rgb * (1. + lamp); T *= 1. - po.a;
+  for (int k = 0; k < 6; k++) {
+    float lev = k == 0 ? 1. : k == 1 ? mix(1., -1., p) : k == 2 ? 0. : k == 3 ? mix(-1., 1., p) : k == 4 ? -1. : 0., R = 3. - A * g * lev, t = R / rl, x = d.x * t + cx, m = uDot.z * smoothstep(W + .02, W, abs(x)) * step(-.45, e) * smoothstep(3.3, 2.9, e), lit = 1., fog = 0., sel = -1.; vec2 uv; vec3 mode = vec3(1., 0., 0.);
+    if (k == 5) { uv = vec2((x + W) * D, row + beat - (ef - e) * 3. * D); m *= step(e, ef); lit = .92 + .25 * smoothstep(.12, 0., ef - e); if (uv.y < 0.) { mode = vec3(0., 1., 0.); m *= uWarpW; } }
+    else if (k == 2) { float px = t * uPx * 1.6, bx = xs - uBall.x, X = x * dir, Xs = bx * dir, rb = uBall.y * (1. - uCalm); vec3 wc = mix(WF(int(row), 0).rgb, WF(int(row) + 1, 0).rgb, p);
+      // the ball, cut exactly by the ray
+      vec3 C = vec3(bx - cx, 3. * sin(es + uDot.x), -3. * cos(es + uDot.x)); float bb = dot(d, C), cc = dot(C, C), q = bb * bb - cc + rb * rb, pw = bb * uPx * 1.57, sa = bb > 0. && rb > .01 ? clamp((rb - sqrt(max(cc - bb * bb, 0.))) / pw + .5, 0., 1.) : 0.; vec3 ball = vec3(0.);
+      if (sa > 0.) { vec3 n = (d * (bb - sqrt(max(q, 0.))) - C) / rb; ball = mix(vec3(.957, .945, .918), vec3(1., .975, .93) * (.8 + .2 * smoothstep(0., .8, dot(n, -d))), uDot.y); } /* first the flat white of the point, then the lamp */ // a lamp: the same white all the way
+      col += T * sa * ball; T *= 1. - sa;
+      // its thread: from the edge of the cloth, or from far behind on the first journey, to the ball
+      float tail = row < .5 ? uBall.w * (1. - smoothstep(.05, .72, ph)) : 0., tl = clamp(tail, 0., 1.), lo = tail > 0. ? min(-W, Xs) - tail : min(-W, Xs), hi = row < .5 ? Xs : max(Xs, -W), dn = Xs + W, u = clamp((X + W) / (abs(dn) < .01 ? .01 : dn), 0., 1.), be = X > W ? mix(mix(ef, mix(ef, es, clamp(2. * W / max(dn, .01), 0., 1.)), 1. - beat), es, clamp((X - W) / max(Xs - W, .01), 0., 1.)) : X < -W ? mix(ef, es, u) : mix(mix(ef, es, u), ef, beat), ew = mix(be, es, tl * step(X, hi)); if (X > W || X < -W) ew = be * (1. - tl) + es * tl;
+      bool ins = abs(X) < W; float v = (e - ew) * 3., rr = ins ? mix(1.05, .46, beat) / D : .055, a = cov(abs(v), max(rr, px * .7), px) * min(1., rr / (px * .7)) * step(lo, X) * step(X, hi) * (ins ? 1. - step(.999, beat) : 1.) * (1. - uCalm), y = clamp(v / rr, -1., 1.);
+      vec4 c = vec4(wc * (.35 + .75 * rnd(y) + .1 * smoothstep(.3, .1, px / rr) * sin(x * 30. + y * 2.2)), a);
+      float er = ef + mix(1., .03, beat * (1. - p)), bar = cov(abs(e - er) * 3., .05, px) * uDot.z * step(abs(x), W + .3) * (1. - uCalm) * uWarpW; c = mix(c, vec4(.80, .66, .46, 1.), bar * .9); c.rgb *= 1. + lamp; col += T * c.a * c.rgb; T *= 1. - c.a; uv = vec2(0.); m = 0.; }
+    else { uv = vec2((x + W) * D, (e - ef) * 3. * D); m *= step(ef, e); sel = k == 0 ? 2. : k == 1 ? 1. : k == 3 ? 0. : 3.; lit = k < 2 ? 1.05 : .85; lit = mix(lit, .98, uCalm); fog = smoothstep(1.9, 3.2, e) * .8; }
+    vec2 dx = tiled(dFdx(uv)), dy = tiled(dFdy(uv)); if (m <= .001 || T < .01) continue; vec4 c;
+    if (sel >= 0.) { float i = floor(uv.x), fx = uv.x - i - .5, fp = length(vec2(dx.x, dy.x)); int r = int(row); vec4 P = PL(ivec2(int(i), r), 0); float pv = P.a; P.a = PL(ivec2(int(i), r + 1), 0).a; P.rgb = PL(ivec2(int(i), int(floor(row + beat + uv.y)) + 1), 0).rgb; float is = sel < .5 ? P.a * (1. - pv) : sel < 1.5 ? (1. - P.a) * pv : sel < 2.5 ? P.a * pv : (1. - P.a) * (1. - pv);
+      float Rw = .44 * mix(1., texelFetch(uRad, ivec2(int(i) & 127, 0), 0).r, uThick) * (1. - .6 * uOpen) * uWarpW, x1 = clamp(fx / max(Rw, 1e-3), -1., 1.), far = smoothstep(.45, 1.1, fp), tw = (1. - smoothstep(.04, .2, fp)) * sin((uv.y * .9 + x1 * .35) * 6.283);
+      c = vec4(P.rgb * (.32 + .72 * rnd(x1) + .1 * tw), cov(abs(fx), Rw, fp) * is * smoothstep(0., .1, uWarpW)); c = mix(c, vec4(P.rgb * .8, .35 * uWarpW), far); }
+    else c = weave(uv, dx, dy, mode, 0, uOpen);
+    c.a *= m; c.rgb = mix(c.rgb * lit, uBG, fog) * (1. + lamp); col += T * c.a * c.rgb; T *= 1. - c.a; }
+  po = posts(d, rl, e, cx, 1.); col += T * po.a * po.rgb * (1. + lamp); T *= 1. - po.a; col += vec3(1., .95, .87) * halo;
+  return vec4(col, T); }
+#endif
+
+#if SHAPE == 1 || SHAPE == 2
+// THE RING — the same sheet, fanned out round the zenith until its two edges meet. uFan: x loom to fan, y how far round it reaches, z where the working edge lies, w how far up the loom's warp reaches
+uniform vec4 uFan, uBand; uniform float uCore, uDeep, uFlat, uSpin, uGap; uniform vec2 uCe[3];
+vec4 shape(vec3 d){ vec3 col = vec3(0.); float T = 1., den = uDens / 128., th = acos(clamp(d.y, -1., 1.)); vec2 q = length(d.xz) > 1e-5 ? normalize(d.xz) : vec2(0., -1.);
+  float g = tan(min(th * uFlat, 1.5)) / (2. * uFlat), ring = max(1., floor(den + .5)) * N, K = ring / (2. * PI) / uFan.y, hw = .5 * ring;
+  for (int k = 0; k < LAY; k++) { float fk = float(k); vec2 p = q * g * 4.4 - uCe[k]; float rr = length(p), a = atan(p.x, -p.y), lr = log(max(rr, .004) / 4.4), u = a * K, age = (lr - uFan.z) * K + uGap * fk, m = max(smoothstep(mix(.02, .36, uDeep), mix(.1, 2.5, uDeep), rr), step(rr, .35) * uCore) * smoothstep(6.5, 4.5, rr) * step(th * uFlat, 1.49), fog = 0., lit = .95 + .05 * q.x;
+    if (uFan.x < 1.) { float e = atan(d.y, -d.z), rl = max(length(d.yz), 1e-3), D3 = 3. * N / 9.2 * den, s = uFan.x; u = mix(d.x / rl * D3, u, s); age = mix((.74 - e) * D3, age, s); m = mix(1., m, s) * mix(smoothstep(uFan.w + .25, uFan.w, e) * smoothstep(-.46, -.44, e), 1., smoothstep(.35, 1., s)); fog = smoothstep(1.9, 3.2, e) * .8 * (1. - s); lit = mix(.92 + .25 * smoothstep(.12, 0., .74 - e) * step(e, .74), lit, s); }
+    float fw = fwidth(u); if (uFan.y < .999) m *= clamp((hw - abs(u)) / clamp(fw, .05, 4.) + .5, 0., 1.);
+    float sc = uBand.x, cl = mix(smoothstep(-.4, .4, age), sc > .02 ? smoothstep(.5, .72, rr / 4.4 / max(sc, .02)) : 1., uBand.y), cd = sc > .02 ? (1. - smoothstep(.17, .25, rr / 4.4 / sc)) * uBand.z : 0.; vec3 mode = vec3(cl * (1. - cd), (1. - cl) * (1. - cd), cd);
+    vec2 uv = vec2(u + 64. * den + uSpin, uHead - age + u / ring); uv += bend(uv); gAhead = step(uHead, uv.y); uv.y = min(uv.y, uHead - .01);
+    vec2 dx = tiled(dFdx(uv)), dy = tiled(dFdy(uv)), fl = p * K / .35 + 64.5, ex = tiled(dFdx(fl)), ey = tiled(dFdy(fl)); if (uCore > 0. && rr < .35) { gAhead = 0.; uv = vec2(fl.x, uHead - .01 - mod(uHead - fl.y, N)); dx = ex; dy = ey; mode = vec3(1., 0., 0.); } /* a small round piece of plain flat cloth in the very middle, so there is no hole */ if (m <= .001 || T < .01) continue;
+    vec4 c = weave(uv, dx, dy, mode, 0, uOpen); c.a *= m; c.rgb = mix(c.rgb * lit, uBG, fog); col += T * c.a * c.rgb; T *= 1. - c.a; }
+  return vec4(col, T); }
+#endif
+
+#if SHAPE == 3
+// BODIES AND ROOM — every body is what a ball, a block and a tetrahedron have in common, so a ball can be cut into a cube and a cube into a pyramid.
+// uC centre · uM turn · uB block (half sizes) and ball radius · uQ x pyramid, y |centre|² - radius², z 1 = cloth drawn round the pole nearest to us, w how far round that cloth reaches
+uniform mat3 uM[4]; uniform vec3 uC[4], uTri[4]; uniform float uSc[4]; uniform vec4 uB[4], uQ[4], uA[4]; uniform float uFixed, uFixedBias, uOff[6], uScr, uEdge, uEdge2, uSolid, uIn, uSince, uNetD, uFloor, uSoft, uSpin, uGap; uniform vec2 uHinge;
+void body(int k, vec3 d, out float t0, out float t1, out vec4 n0, out vec4 n1){ vec3 rd = d * uM[k], ro = -uC[k] * uM[k]; vec4 B = uB[k]; n0 = n1 = vec4(0., 1., 0., 0.); float b = dot(ro, rd), c = uQ[k].y, q = b * b - c; if (q < 0. || B.w <= 0.) { t0 = 1e5; t1 = -1e5; return; } q = sqrt(q); t0 = b < 0. ? c / (q - b) : -b - q; t1 = b < 0. ? q - b : c / (-b - q);
+  if (uQ[k].z > .5 && uQ[k].w < 3.14) return;
+  { vec3 iv = 1. / (rd + vec3(1e-6)), cc = -ro * iv, h = abs(iv) * B.xyz, a = cc - h, z = cc + h; float A = max(a.x, max(a.y, a.z)), Z = min(z.x, min(z.y, z.z)); if (A > t0) { t0 = A; n0 = vec4(-sign(rd) * step(a.yzx, a) * step(a.zxy, a), 1.); } if (Z < t1) { t1 = Z; n1 = vec4(sign(rd) * step(z, z.yzx) * step(z, z.zxy), 1.); } }
+  if (uQ[k].x < 20.) for (int i = 0; i < 4; i++) { vec3 n = i == 0 ? vec3(0., -1., 0.) : i == 1 ? vec3(0., .33333, .94281) : i == 2 ? vec3(.81650, .33333, -.47140) : vec3(-.81650, .33333, -.47140); float q = dot(rd, n), a = (uQ[k].x / 3. - dot(ro, n)) / (abs(q) < 1e-6 ? 1e-6 : q); if (q < 0.) { if (a > t0) { t0 = a; n0 = vec4(n, 2.); } } else if (a < t1) { t1 = a; n1 = vec4(n, 2.); } } }
+// the surfaces a ray meets, nearest first. h: x order, y distance, z body, w thickness (0 = nothing); the sign of w says near or far side
+vec4 h0, h1_, h2, n0_, n1_, n2_;
+#if LAY > 3
+vec4 h3, h4, n3_, n4_;
+#endif
+#define PUT(H, M) if (h.x < H.x) { vec4 a = H; H = h; h = a; a = M; M = n; n = a; }
+void put(vec4 h, vec4 n){ PUT(h0, n0_) PUT(h1_, n1_) PUT(h2, n2_)
+#if LAY > 3
+  PUT(h3, n3_) PUT(h4, n4_)
+#endif
+}
+void meet(int i, vec3 d){ float a, b; vec4 na, nb, no = vec4(1e6, -1., 0., 0.); if (uIn > 0. && i == 2) { put(vec4(80., 1., 2., -90.), vec4(0., 1., 0., 1.)); return; } body(i, d, a, b, na, nb); bool hit = b > a && b > 0.; float f = float(i), w = b - a;
+  put(hit && a > 0. ? vec4(mix(a, f, uFixed), a, f, w) : no, na); put(hit && !(uQ[i].z > .5 && uQ[i].w < 1.2) ? vec4(mix(b, f + .5, uFixed), b, f, -w) : no, nb); }
+vec3 col; float T;
+void surface(vec4 h, vec4 n, vec3 d){
+  gTone = 1.;
+  float den = uDens / 128., ring = max(1., floor(den + .5)) * N, K = ring / (2. * PI); bool inr = uIn > 0.;
+  { int o = int(h.z + .5), lane = o; bool bk = h.w < 0., room = inr && o == 2; float t = h.y, wide = abs(h.w), m = h.x < 1e5 && t > 0. && t < 1e3 ? 1. : 0., lit = 1., op = max(uOpen, .05), age = 0., D = uA[o].z * den; vec2 uv = vec2(0.), net = vec2(0.), flt = vec2(0.); bool netOn = false, cap = false, core = false;
+    if (room) { // the room: ceiling, four walls that can swing up on their hinges, and a floor that can fall away
+      float hi = 4.9, den1 = uHinge.x * abs(d.x) + uHinge.y * d.y, den2 = uHinge.x * abs(d.z) + uHinge.y * d.y, H = uHinge.x * 3. + uHinge.y * hi, t1 = den1 > 1e-4 ? H / den1 : 1e4, t2 = den2 > 1e-4 ? H / den2 : 1e4, t3 = d.y > 1e-4 ? hi / d.y : 1e4, t4 = d.y < -1e-4 ? uFloor / d.y : 1e4; t = min(min(t1, t2), min(t3, t4)); if (t > 900.) m = 0.; vec3 P = d * t; float s, fl = 1. - uHinge.x; vec2 g;
+      if (t == t3) { lane = 4; g = P.xz; net = P.xz; lit = 1.; } else if (t == t4) { lane = 5; g = P.xz; lit = .85; m *= smoothstep(16., 8., -uFloor); } else if (t == t1) { lane = d.x > 0. ? 1 : 3; s = length(vec2(abs(P.x) - 3., hi - P.y)); g = vec2(d.x > 0. ? P.z : -P.z, 3. - s); net = vec2(sign(d.x) * (3. + s), P.z); lit = mix(.93, 1., fl); } else { lane = d.z > 0. ? 2 : 0; s = length(vec2(abs(P.z) - 3., hi - P.y)); g = vec2(d.z > 0. ? -P.x : P.x, 3. - s); net = vec2(P.x, sign(d.z) * (3. + s)); lit = mix(.95, 1., fl); }
+      if (lane != 5) m *= smoothstep(35., 23.3, length(net)); vec3 c2 = min(P - vec3(-3., -1.1, -3.), vec3(3., 4.9, 3.) - P); float ed = min(max(c2.x, min(c2.y, c2.z)), max(min(c2.x, c2.y), c2.z)); lit *= mix(.8 + .2 * smoothstep(0., .7, ed), 1., fl);
+      lit = 1.; gTone = mix((lane == 5 ? .72 : lane == 4 ? 1. : lane == 0 ? 1. : .86) - .3 * (1. - smoothstep(.30, .33, ed)), 1., fl);
+      uv = g * D + 64.; netOn = lane != 5; lit = mix(.28, lit, uIn); }
+    else if (m > 0.) { vec3 P = d * t, p = (P - uC[o]) * uM[o] / uSc[o]; float R = uB[o].w / uSc[o];
+      if (n.w < .5) { n.xyz = p / R; if (uQ[o].z > .5) { cap = true; float sl = length(p.xz), ct = -p.y / R, a = atan(p.x, -p.z), s = atan(sl / R, ct) * R, L = uQ[o].w * R; uv = vec2(a * K + 64. * den + uSpin, uHead - (log(max(2. * sl / max(1. + ct, 1e-4), .004) / 4.4) + 4.2) * K - uGap * uA[o].w + a / (2. * PI)); m *= (uQ[o].w > 3.14 ? 1. : smoothstep(L, L * uSoft, s)) ; lane = 0; float k1 = 2. * sl / max(1. + ct, 1e-4), k2 = 2. * sl / max(1. - ct, 1e-4); if (k1 < .35) flt = p.xz * 2. / (1. + ct) * K / .35 + 64.5; else if (uQ[o].w > 3.14 && k2 * R * R / (sl * sl + 1e-6) > 0. && k2 < .35) flt = p.xz * 2. / (1. - ct) * K / .35 + 64.5; core = k1 < .35 || (uQ[o].w > 3.14 && k2 < .35); }
+        else uv = vec2(atan(p.x, p.z) / (2. * PI) * N * max(1., floor(2. * PI * R * D / N + .5)), asin(clamp(p.y / R, -1., 1.)) * R * D) + 64.; }
+      else if (n.w < 1.5) { vec3 a = abs(n.xyz); vec2 g; if (a.y > .5) { lane = n.y > 0. ? 4 : 5; g = p.xz; } else if (a.x > .5) { lane = n.x > 0. ? 1 : 3; g = vec2(n.x > 0. ? p.z : -p.z, p.y); } else { lane = n.z > 0. ? 2 : 0; g = vec2(n.z > 0. ? -p.x : p.x, p.y); } uv = g * D + 64.; }
+      else { vec3 X = abs(n.y) > .9 ? vec3(1., 0., 0.) : normalize(cross(vec3(0., 1., 0.), n.xyz)); uv = vec2(dot(p, X), dot(p, cross(n.xyz, X))) * D + 64.; }
+      vec3 w = uM[o] * n.xyz, Lp = normalize(vec3(2.6, 1.2, -1.4) - P); lit = bk ? .4 : .62 + .5 * max(0., dot(w, Lp)) + .1 * max(0., -w.y); lit = mix(.95, lit, uSolid);
+      { float L = dot(w, Lp); gTone = bk ? 0. : .12 + .42 * smoothstep(-.25, -.22, L) + .46 * smoothstep(.28, .31, L); gTone = mix(1., gTone, uSolid); lit = 1.; }
+      m *= clamp(wide / (t * uPx * 3.), 0., 1.) * smoothstep(.1, .8, t); }
+    if (cap) uv += bend(uv); net *= uNetD * den;
+    vec2 dx = tiled(dFdx(uv)), dy = tiled(dFdy(uv)), ex = tiled(dFdx(net)), ey = tiled(dFdy(net)), gx = tiled(dFdx(flt)), gy = tiled(dFdy(flt)); if (m <= .001 || T < .01) return;
+    if (core) { uv = vec2(flt.x, uHead - .01 - mod(uHead - flt.y, N)); dx = gx; dy = gy; age = 9.; }
+    else if (cap) { uv.y = min(uv.y, uHead - .01); age = uHead - uv.y; }
+    else { float hd = uHead + uOff[lane]; age = mod(hd - (uv.y + uScr), N); uv.y = hd - age; lit *= mix(1., 1. + .9 * smoothstep(5., 0., age) - .35 * smoothstep(N - 5., N, age), uEdge * (room ? uHinge.x : 1.)); } // the cloth is rewritten in place by a bright working edge
+    if (netOn && age < uSince) { lane = 6; uv = net; dx = ex; dy = ey; float a2 = mod(uHead - net.y, M); lit *= 1. + uEdge2 * (.9 * smoothstep(7., 0., a2) - .35 * smoothstep(M - 7., M, a2)); }
+    gT = lane < 6 && age < uA[o].x && age >= uA[o].y ? 1. : 0.; gTint = uTri[o];
+    vec4 c = weave(uv, dx, dy, vec3(1., 0., 0.), lane, op); c.a *= m; c.rgb *= lit; col += T * c.a * c.rgb;
+    gTA += T * c.a * gTone;
+    T *= 1. - c.a; }
+}
+vec4 shape(vec3 d){ col = vec3(0.); T = 1.; h0 = h1_ = h2 = vec4(1e6, -1., 0., 0.); n0_ = n1_ = n2_ = vec4(0., 1., 0., 0.);
+#if LAY > 3
+  h3 = h4 = h0; n3_ = n4_ = n0_;
+#endif
+  meet(0, d); meet(1, d); meet(2, d); meet(3, d);
+  surface(h0, n0_, d); surface(h1_, n1_, d); surface(h2, n2_, d);
+#if LAY > 3
+  surface(h3, n3_, d); surface(h4, n4_, d);
+#endif
+  return vec4(col, T); }
+#endif
+
+#if SHAPE == 4
+// ENDLESS — the walls have opened; one cloth that stays where it is and is written over and over
+uniform float uNetD, uEdge2;
+vec4 shape(vec3 d){ float t = 4.9 / max(d.y, .02); vec2 p = d.xz * t, uv = p * uNetD * uDens / 128.; vec2 dx = tiled(dFdx(uv)), dy = tiled(dFdy(uv)); float m = smoothstep(35., 23.3, length(p)) * step(.02, d.y); vec4 c = weave(uv, dx, dy, vec3(1., 0., 0.), 6, max(uOpen, .05)); float a = mod(uHead - uv.y, M); c.rgb *= 1. + uEdge2 * (.9 * smoothstep(7., 0., a) - .35 * smoothstep(M - 7., M, a)); c.a *= m; return vec4(c.rgb * c.a, 1. - c.a); }
+#endif
+
+void main(){ vec2 s = vUv * 2. - 1.; float r = length(s), th = min(r, 1.) * PI * .5; vec2 q = r > 1e-5 ? s / r : vec2(0.); vec3 d = uR * vec3(q.x * sin(th), cos(th), q.y * sin(th));
+  vec4 c = shape(d); vec3 col = c.rgb + c.a * uBG; gl_FragColor = vec4(col * uDark * smoothstep(1., 1. - 2. * uPx, r), uMix);
+  #if SHAPE != 3
+  gTA = 1. - c.a;
+  #endif
+  float cv = 1. - c.a; gl_FragColor.a = .5 * min(cv * 4., 1.) + .5 * smoothstep(.08, .35, cv) * clamp(gTA / max(cv, .01), 0., 1.); // cloth that fades into the dark is not in shadow
+  #include <colorspace_fragment>
+}`;
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); renderer.setPixelRatio(1); renderer.autoClear = false; renderer.setClearColor(0x000000, 0); const canvas = renderer.domElement; $('view').prepend(canvas);
+const weaver = new Weaver(), endless = new Endless(), still = new Still(LANES), wr = new Uint8Array(N * 4);
+const tex = (d, w, h, srgb, mip) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.anisotropy = mip ? 4 : 1; t.needsUpdate = true; return t; };
+const TX = { plan: tex(weaver.px, N * LANES, M, true, true), weft: tex(weaver.wf, M, LANES, true, false), plan2: tex(endless.px, M, M, true, true), weft2: tex(endless.wf, M, 1, true, true), rad: tex(wr, N, 1, false, false) };
+const thickness = () => { for (let i = 0; i < N; i++) { const b = hash(i >> 2, 1, 3); wr[i * 4] = b < 0.3 ? 70 : b < 0.6 ? 150 : 255; } TX.rad.needsUpdate = true; }; thickness();
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), four = (f) => Array.from({ length: 4 }, f);
+const paper = makePaper(THREE, renderer), U = { uPlan: { value: TX.plan }, uWeft: { value: TX.weft }, uPlan2: { value: TX.plan2 }, uWeft2: { value: TX.weft2 }, uRad: { value: TX.rad }, uR: { value: new THREE.Matrix3() }, uBG: { value: new THREE.Color(0) }, uFan: { value: new THREE.Vector4() }, uBand: { value: new THREE.Vector4() }, uCe: { value: [0, 1, 2].map(() => new THREE.Vector2()) }, uBall: { value: new THREE.Vector4() }, uDot: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector2(1, 0) }, uOff: { value: OFF },
+  uM: { value: four(() => new THREE.Matrix3()) }, uC: { value: four(() => V3()) }, uSc: { value: [1, 1, 1, 1] }, uTri: { value: four(() => new THREE.Color()) }, uB: { value: four(() => new THREE.Vector4()) }, uQ: { value: four(() => new THREE.Vector4()) }, uA: { value: four(() => new THREE.Vector4()) } };
+for (const k of ['uHead', 'uT', 'uDens', 'uExp', 'uOpen', 'uThick', 'uCurve', 'uPx', 'uMix', 'uDark', 'uWarpW', 'uWeftW', 'uFollow', 'uCalm', 'uFlat', 'uSpin', 'uGap', 'uFixed', 'uScr', 'uEdge', 'uEdge2', 'uCore', 'uDeep', 'uPosts', 'uClk', 'uS', 'uSolid', 'uIn', 'uSince', 'uNetD', 'uFloor', 'uSoft']) U[k] = { value: 0 };
+const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); scene.add(quad); quad.frustumCulled = false;
+const MATS = [[0, 1], [1, 1], [2, 3], [3, 3], [4, 1], [3, 5]].map(([S, L]) => new THREE.ShaderMaterial({ uniforms: U, defines: { SHAPE: S, LAY: L }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: FRAG, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor })); // alpha carries the light (see paper.js), so two shapes are mixed by a constant
+
+/* THE LAST THREADS — here the endless cloth is taken apart into real threads, each one a strip bent in space and bent again into the dome.
+   Every weft is drawn out lengthwise, one to the left, the next to the right, its loose end curling behind it. The warps are drawn up over the zenith and away to the back.
+   The nine warps of the bright stripe stay. They curl up and tangle; then each is pulled out along its own loops until its end has left the picture. */
+const TV = 252, TSEG = (() => { const g = new THREE.InstancedBufferGeometry(), a = [], ix = [], id = []; for (let v = 0; v < TV; v++) { a.push(v, -1, v, 1); if (v) ix.push(2 * v - 2, 2 * v - 1, 2 * v, 2 * v, 2 * v - 1, 2 * v + 1); } for (let k = 1; k >= 0; k--) for (let i = 0; i < TV; i++) id.push(k, i); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TV * 6), 3)); g.setAttribute('aV', new THREE.BufferAttribute(new Float32Array(a), 2)); g.setIndex(ix); g.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(id), 2)); g.instanceCount = TV * 2; return g; })();
+// round joints for the nine: discs along the thread just behind the strip, seen only where a loop turns towards the eye
+const TDOT = (() => { const g = new THREE.InstancedBufferGeometry(), id = []; for (let i = 122; i < 131; i++) for (let v = 2; v < 2 * TV - 2; v++) id.push(v / 2, i); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setAttribute('aV', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(id), 2)); g.instanceCount = id.length / 2; return g; })();
+const TVERT = `attribute vec2 aV, aI; uniform sampler2D uPlan2, uWeft2; uniform mat3 uR; uniform float uNetD, uDens, uOpen, uPx, uS; varying vec3 vC; varying vec2 vN; varying float vX, vH, vA, vL, vT;
+float h1(float n){ return fract(sin(mod(n, 4096.) * 12.9898) * 43758.5453); }
+float up(float i, float j){ return texelFetch(uPlan2, ivec2(int(i), int(j)) & 255, 0).a; }
+float dn, gp; float H;
+bool few(float i){ return abs(i) < 4.5; }
+float curl(float i){ return few(i) ? smoothstep(0., 1., (uS - ${CURL}. - 2.5 * h1(i + 7.)) / 8.) : 0.; }
+float drawn(float t0){ float u = max(0., uS - t0) / 4.6; return 64. * u * u; }
+float weftOut(float j){ return drawn(${PART}. + 5.2 * h1(floor(j * .5) + 17.) + 1.2 * abs(j) / 90.); }
+float warpOut(float i){ return drawn(${PART}. + 4.5 + 5. * h1(floor(i / 3.) + 41.) + 1.2 * abs(i) / 90.); }
+// how a warp goes over and under: it relaxes wherever the weft has gone
+float lie(float i, float s){ float q = s * dn - .5, j = floor(q), f = smoothstep(0., 1., q - j); return mix(mix(up(i, j), .5, smoothstep(6., 40., weftOut(j))), mix(up(i, j + 1.), .5, smoothstep(6., 40., weftOut(j + 1.))), f); }
+// a thread drawn along x by d towards side g. Its free end (tl away) swings and rolls up, on the side of the viewer
+vec3 drawnOut(float s, float d, float g, float n, float hgt){ float a = s + g * d, tl = 126. / dn + g * s, c = smoothstep(11., 0., tl) * smoothstep(3., 18., d), k = mix(.9, 1.5, h1(n + 3.)), r = mix(.55, 1.15, h1(n + 23.)), f = 6.283 * h1(n + 61.), p = k * tl + uS * .5, w = smoothstep(0., 10., d);
+  return vec3(a, hgt, 0.) + c * r * vec3(sin(p), .3 * cos(p) - .45, (h1(n + 9.) < .5 ? 1. : -1.) * (1. - cos(p))) + w * vec3(0., -.10 - .10 * sin(a * .45 + f + uS * 1.3), .16 * sin(a * .38 + f - uS * 1.7)) - vec3(0., 9. * w * smoothstep(12., 27., abs(a)), 0.); }
+vec3 path(float v); // a central thread
+vec3 at(float v){ float i = aI.y - 126., s = (v - 125.5) / dn; vec3 P;
+  if (aI.x > .5) { H = mix(up(floor(v) - 126., i), up(ceil(v) - 126., i), fract(v)); gp = weftOut(i); P = drawnOut(s, gp, mod(i, 2.) < .5 ? 1. : -1., i, 4.9 + (H - .5) * .6 / dn); P.z += (i + .5) / dn; }
+  else if (!few(i)) { H = lie(i, s); gp = warpOut(i); P = drawnOut(s, gp, 1., i + 300., 4.9 - (H - .5) * .6 / dn).zyx; P.x += (i + .5) / dn; }
+  else { gp = 0.; P = path(v); }
+  return P; }
+vec3 path(float v){ float i = aI.y - 126., s = (v - 125.5) / dn, x = (i + .5) / dn; vec3 P; H = lie(i, s); float lift = (H - .5) * .6 / dn;
+  // the path a central thread lies on, and how far it has been pulled along it
+  float c = curl(i), n = mod((i + 4.) * 5., 9.), u = max(0., (uS - ${OUT}. - n * 1.05) / 4.6), a = s + (h1(i + 5.) > .42 ? -1. : 1.) * 70. * u * u, w = c * smoothstep(18., 8., abs(a)) * (1. - .5 * clamp(u, 0., 1.)), k = mix(.7, 1.35, h1(i + 31.)), r = w * (.75 + 1.05 * h1(i + 57.)), f = 6.283 * h1(i + 83.), b = k * a + f + uS * .3 * (h1(i + 11.) > .5 ? 1. : -1.), all = smoothstep(${CURL}., ${CURL + 10}., uS);
+  P = vec3(x * mix(1., 2.6, c), 4.9 - lift * (1. - c) - 12. * c * smoothstep(11., 25., abs(a)), a * mix(1., .55, c));
+  P += r * vec3(cos(b), .75 * sin(b), .5 * sin(b * .5)) + w * vec3(2.4 * sin(.33 * a + f * 3. + uS * .22), .85 * sin(.41 * a + f * 5. + uS * .19), 1.7 * sin(.37 * a + f * 7. - uS * .15)) + all * vec3(0., -1.2, -3.4); return P; }
+#ifdef DOT
+varying vec2 vQ;
+void main(){ dn = uNetD * uDens / 128.; float i = aI.y - 126., c = curl(i); vec3 P = path(aI.x); float L = length(P), w = max(.47 * (1. - .72 * uOpen) / dn * (1. + .5 * c), uPx * 1.1 * L); vec3 a = normalize(cross(P, vec3(.3, 1., .2))), b = normalize(cross(P, a)), Q = normalize((P + (a * aV.x + b * aV.y) * w) * uR);
+  vC = texelFetch(uPlan2, ivec2(int(i), int(floor(aI.x) - 126.)) & 255, 0).rgb; vH = .9; vQ = aV; float th = acos(clamp(Q.y, -1., 1.)), l = length(Q.xz); vN = (l > 1e-5 ? Q.xz / l : vec2(0.)) * th / 1.5707963; vL = mix(1., clamp(1.45 - .07 * L, .35, 1.15), c); vA = c; vX = 0.; vT = 0.; gl_Position = vec4(vN, clamp((L + .05 + 1.5 * w) / 60., 0., 1.) * 2. - 1., 1.); if (th > 2.2 || c < .01) gl_Position = vec4(9., 9., 9., 1.); }
+#else
+void main(){ dn = uNetD * uDens / 128.; vec3 A = at(aV.x - .5), B = at(aV.x + .5), P = at(aV.x), T = B - A; vH = aI.x > .5 ? 1. - H : H; vH = aI.x > .5 ? vH : mix(vH, .9, curl(aI.y - 126.));
+  float i = aI.y - 126., v = floor(aV.x) - 126.; vec4 wf = texelFetch(uWeft2, ivec2(int(i) & 255, 0), 0); vC = aI.x > .5 ? wf.rgb : texelFetch(uPlan2, ivec2(int(i), int(v)) & 255, 0).rgb;
+  float L = length(P), hw = .47 * (1. - .72 * uOpen) / dn, mw = uPx * 1.1 * L; hw *= 1. + .5 * (aI.x > .5 ? 0. : curl(i)); float w = max(hw, mw); vec3 dw = cross(T, P); dw = dw / max(length(dw), 1e-5) * w; vec3 Q = (P + dw * aV.y) * uR; Q = normalize(Q); float th = acos(clamp(Q.y, -1., 1.)), l = length(Q.xz); vN = (l > 1e-5 ? Q.xz / l : vec2(0.)) * th / 1.5707963;
+  vX = aV.y; vL = aI.x > .5 ? 1. : mix(1., clamp(1.45 - .07 * L, .35, 1.15), curl(i)); vT = aV.x * 4.; vA = min(1., hw / mw) * mix(smoothstep(35., 23.3, length(P.xz)), 1., aI.x < .5 && few(i) ? max(curl(i), smoothstep(8., 12., uS - ${PART}.)) : smoothstep(0., 8., gp)); gl_Position = vec4(vN, clamp(L / 60., 0., 1.) * 2. - 1., 1.); if (th > 2.2) gl_Position.z = 3.; }
+#endif`;
+const TFRAG = `precision highp float; varying vec3 vC; varying vec2 vN; varying float vH, vA, vL, vT; uniform float uPx, uMix, uDark;
+#ifndef DOT
+varying float vX;
+#else
+varying vec2 vQ;
+#endif
+void main(){
+#ifdef DOT
+  float vX = length(vQ);
+#endif
+  float f = fwidth(vX), a = clamp((1. - abs(vX)) / max(f, .02) + .25, 0., 1.) * vA, r = length(vN); if (a < .08 || r > 1.) discard; float x = clamp(vX, -1., 1.), tw = 1. - smoothstep(.2, .8, f); vec3 c;
+  c = vC * mix(1., vL, .35) * mix(vec3(1.), vec3(.40, .30, .52), .8 * clamp((x - .42) / max(f, .03) + .5, 0., 1.) * tw); // flat, with one hard shadow along the side
+  gl_FragColor = vec4(c * uDark * smoothstep(1., 1. - 2. * uPx, r), a * uMix);
+  #include <colorspace_fragment>
+}`;
+const threadScene = new THREE.Scene(); [[TSEG, {}], [TDOT, { DOT: 1 }]].forEach(([g, defines], i) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: TVERT, fragmentShader: TFRAG, side: THREE.DoubleSide, depthTest: true, depthWrite: true, transparent: true })); m.frustumCulled = false; m.renderOrder = i; threadScene.add(m); });
+
+/* ---------- where every body is at time t. Their distances are checked: they never touch ---------- */
+const _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _e = new THREE.Euler(), UP = V3(0, 1, 0), QI = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), BD = four(() => ({ C: V3(), q: new THREE.Quaternion(), b: [9, 9, 9], R: 0, T: 99, cap: 0, th: 9, cc: 0 }));
+const diag = (b) => Math.hypot(...b) * 1.01;
+const discAt = (k, c, amt) => [Math.sin(c * 0.13 + k * 2.1) * (1.1 + 0.5 * Math.sin(c * 0.07)) * amt, Math.cos(c * 0.17 + k * 2.1) * (1.1 + 0.5 * Math.sin(c * 0.07)) * amt];
+const euler = (k, c, q) => q.setFromEuler(_e.set(c * (0.13 + k * 0.03), c * (0.19 - k * 0.04) + k, c * 0.07 * (k % 2 ? -1 : 1)));
+// turn from a to b; which way round is decided once (by sign), so a body never changes its mind halfway
+function turn(a, b, w, sign, out) { const s = sign < 0 ? -1 : 1, d = clamp(s * a.dot(b), -1, 1), th = Math.acos(d), n = Math.sin(th); let x = 1 - w, y = w; if (n > 1e-4) { x = Math.sin((1 - w) * th) / n; y = Math.sin(w * th) / n; } return out.set(x * a.x * s + y * b.x, x * a.y * s + y * b.y, x * a.z * s + y * b.z, x * a.w * s + y * b.w).normalize(); }
+function bodies(t) {
+  if (t >= 208) { for (const B of BD) { B.R = 0; B.cap = 0; } return BD; }
+  // three discs curl into three balls; one is cut into a pyramid, one into a cube, one stays a ball. Then they swell with the beat, each with its own
+  const c = at(CL.clock, t), RF = 1.85, u1 = ramp(t, 131, 136), u2 = ramp(t, 134, 141.5), u4 = ramp(t, 140, 152), away = ramp(t, 190, 202), eat = ramp(t, 193, 208), calm = ramp(t, 146, 152);
+  for (let k = 0; k < 4; k++) { const B = BD[k]; B.s = 1; if (k === 1) { B.R = 0; B.cap = 0; continue; } const w = [0, 0, 240, 120][k] * D2R, a = c * 0.09 + 0.5 + w, r = lerp(2.3, 2.6, ramp(t, 141, 150)) + (k === 2 ? 0 : away * 14), y = 2.2 + 0.35 * Math.sin(c * 0.21 + k * 2.1), u3 = k === 0 ? ramp(t, 143.5, 151) : ramp(t, 141.5, 149); B.T = 99; B.th = 9; B.cap = 1; B.b = [9, 9, 9];
+    const s = B.s = lerp(1, 0.84 + 0.24 * pulse(k, t), calm) * (1 - (k === 2 ? eat : 0)) + (k === 2 ? eat : 0); B.C.set(Math.sin(a) * r, y, -Math.cos(a) * r); euler(k, c, q2);
+    if (k === 0) { B.T = lerp(5.65, 1.9, u3) * s; B.R = lerp(RF, 1.95, u3) * s; } else if (k === 3) B.R = lerp(RF, 1.7, u3) * s; else { const h = lerp(lerp(RF * 1.01, 1.18, u3) * s, 3, eat); B.b = [h, h, h]; B.R = lerp(lerp(RF, diag([1.18, 1.18, 1.18]), u3) * s, diag([3, 3, 3]), eat); }
+    const nf = _v2.copy(B.C).normalize().clone(); let n = nf;
+    if (u2 < 1) { const ka = lerp(0.004, 1 / RF, u2), rho = 1 / ka, [cx, cz] = discAt(k === 0 ? 0 : k - 1, c, 1), Qf = B.C.clone().addScaledVector(nf, -RF), Q = V3(cx, 2.2, cz).lerp(Qf, ramp(t, 131, 138.5)), L = lerp(lerp(6.5, 2.3, u1), PI * RF * 1.03, u2); n = UP.clone().lerp(nf, ramp(t, 133.5, 140)).normalize(); B.C.copy(Q).addScaledVector(n, rho); B.R = rho; B.th = L * ka; B.cc = Q.lengthSq() + 2 * rho * Q.dot(n); }
+    q1.setFromUnitVectors(UP, n); if (u4 >= 1) B.q.copy(q2); else { const c0 = at(CL.clock, 140), a0 = c0 * 0.09 + 0.5 + w; q4.setFromUnitVectors(UP, _v1.set(Math.sin(a0) * 2.3, 2.2 + 0.35 * Math.sin(c0 * 0.21 + k * 2.1), -Math.cos(a0) * 2.3).normalize()); turn(q1, q2, u4, q4.dot(euler(k, c0, q3)), B.q); }
+    if (k === 2) { B.C.lerp(_v1.set(0, 1.9, 0), eat); if (t > 192) turn(q2, QI, ramp(t, 192, 206), euler(k, at(CL.clock, 192), q3).w, B.q); }
+    if (u2 >= 1) B.cc = B.C.lengthSq() - B.R * B.R; }
+  return BD;
+}
+const _v1 = V3(), _v2 = V3();
+
+/* ---------- one moment of the film. Returns which shapes are drawn, and how much of each ---------- */
+let shapes = [];
+function setAt(film) {
+  const t = scoreOf(film), head = posAt(t), R = Math.floor(head) + 3, c = at(CL.clock, t), sp = speedAt(t), u = U, S = (k, v) => { u[k].value = v; };
+  const fresh = weaver.ensure(t < 70 ? R + 106 : R, t < 70 ? 250 : M), over = t >= HOLD[0] && R - rowHold < M; // in the loom the warp overhead already carries the colours of the rows to come
+  if (over) { if (still.to(t, weaver, R) || TX.plan.image.data !== still.px) { TX.plan.image.data = still.px; TX.weft.image.data = still.wf; TX.plan.needsUpdate = TX.weft.needsUpdate = true; } }
+  else if (fresh || TX.plan.image.data !== weaver.px) { TX.plan.image.data = weaver.px; TX.weft.image.data = weaver.wf; TX.plan.needsUpdate = TX.weft.needsUpdate = true; }
+  if (t > 272 && endless.ensure(R, 0)) TX.plan2.needsUpdate = TX.weft2.needsUpdate = true;
+  S('uHead', head); S('uT', c); S('uDens', 128); S('uExp', curve('exp', t)); S('uOpen', curve('open', t)); S('uThick', curve('thick', t)); S('uCurve', curve('curve', t)); S('uDark', 1);
+  S('uWarpW', 1); S('uWeftW', 1); S('uS', t); S('uClk', t - FILM_START);
+  { const d = 40 * Math.pow(clamp((2.2 - t) / 5.2), 2.2); u.uBall.value.set(d, t < -3 ? 0.0566 + 0.3934 * ramp(t, -7.2, -3.2) : 0.21 + 0.24 * (1 - ramp(t, -1.8, 0.4)), 1 - ramp(t, -1, 2.2), 60 * ramp(t, -4, -1.8)); u.uDot.value.set((104 * D2R - 1.08) * (1 - ramp(t, -7.5, -3.6)), ramp(t, -7.5, -4), ramp(t, -3.1, -1.6)); S('uPosts', ramp(t, -3.1, -2.2) * (1 - ramp(t, -0.4, 2.2))); } // the journey to the loom
+   S('uCalm', t > 38.5 ? 1 : calmAt(t)); S('uFollow', 0.3 * (1 - ramp(t, 28.2, 30.7)) * (1 - clamp((sp - 2) / 1.5)));
+  _m.makeRotationY(-curve('yaw', t) * D2R).multiply(_n.makeRotationX(-curve('tilt', t) * D2R)); u.uR.value.setFromMatrix4(_m);
+  // ring and fan
+  S('uSpin', at(CL.spin, t)); u.uFan.value.set(ramp(t, 43.5, 50), lerp(0.318, 1, ramp(t, 46, 57)), lerp(-0.818, -4.2, ramp(t, 51, 62)), 3.1); u.uBand.value.set(1 - ramp(t, 83, 92.9), ramp(t, 51, 58), 0, 0); /* no punched card in the middle: only dark */
+  S('uDeep', ramp(t, 48, 60) * (1 - ramp(t, 107, 117))); S('uCore', ramp(t, 108, 117)); /* the rings come out of the darkness far above; the middle lights up only when the cloth begins to turn into a ball */ S('uFlat', lerp(0.5, 1, ramp(t, 109, 118))); const q = ramp(t, 109, 122); S('uGap', 24 * q); for (let k = 0; k < 3; k++) { const [x, y] = discAt(k, c, q); u.uCe.value[k].set(x, y); }
+  // bodies and room
+  if (t > 129 && t < 319) { const B = bodies(t), eat = ramp(t, 193, 208); S('uEdge', ramp(t, 193, 207)); S('uScr', scroll); S('uSolid', ramp(t, 134.8, 142.8)); S('uFixed', t < 139.5 ? 1 : 0); S('uIn', t >= 208 ? Math.max(0.001, ramp(t, 208, 216)) : 0); S('uSoft', lerp(0.69, 0.985, ramp(t, 131, 136)));
+    const fl = ramp(t, 289.5, 305) * PI / 2; // the walls lift first, then the bodies drift out under them
+    u.uHinge.value.set(Math.cos(fl), Math.sin(fl)); S('uFloor', -1.1 - 22 * ramp(t, 289, 303)); S('uSince', t < 278 ? -1 : Math.max(head - rowEnd, 140 * ramp(t, 278, 288)));
+    
+    B.forEach((b, k) => { u.uC.value[k].copy(b.C); u.uM.value[k].setFromMatrix4(_m.makeRotationFromQuaternion(b.q)); u.uB.value[k].set(...b.b, b.R); u.uQ.value[k].set(b.T, b.cc, b.cap, b.th); u.uSc.value[k] = b.s ?? 1; u.uA.value[k].set(-1, -1, k === 2 ? lerp(13, 64 / 3, eat) : 13, k === 0 ? 0 : k - 1); }); }
+  S('uNetD', 64 / 3 * Math.pow(3.43 / (64 / 3), ramp(t, 294, 311)) * (1 + 0.16 * ramp(t, 300, 312))); S('uEdge2', ramp(t, 289, 303) * (1 - ramp(t, 307, 311.8)));
+  const X2 = (a, b, from, len) => { const w = ramp(t, from, from + len); return w <= 0 ? [[a, 1]] : w >= 1 ? [[b, 1]] : [[a, 1], [b, w]]; };
+  shapes = t < 60 ? X2(0, 1, 40, 2) : t < 127 ? [[t > 109 ? 2 : 1, 1]] : t < 180 ? X2(2, 3, 130.2, 0.8) : t < 311 ? X2(3, 4, 305.5, 1.2) : t < 312.1 ? [[4, 1]] : t < PART ? [[4, 1 - ramp(t, 313, PART)], [6, ramp(t, 312.1, 313)]] : [[6, 1]]; return shapes; // the cloth fades only once its threads lie exactly over it
+}
+function draw(px) { U.uPx.value = 2 / px; renderer.setRenderTarget(paper.size(px)); drawShapes(); paper.pass(paper.rt.texture, 0, px); }
+function drawShapes() { if (shapes[0][1] < 1) renderer.clear(); shapes.forEach(([S, w]) => { U.uMix.value = w; if (S === 6) { renderer.state.buffers.depth.setMask(true); if (shapes.length < 2) renderer.clear(); else renderer.clearDepth(); renderer.render(threadScene, cam); return; } quad.material = MATS[S === 3 && U.uOpen.value > 0.15 ? 5 : S]; quad.material.blendAlpha = w; // a very open cloth lets you see deeper
+    renderer.render(scene, cam); }); }
+
+/* =====================================================================
+   SOUND — the weave plays itself. Nine threads listen to every new row; the ones that are lifted sound.
+   Pale and bright blue threads sing an octave higher. In the loom every crossing of the shuttle is a deep bass tone, then comes the beat, then the threads change.
+   Until the threads turn downwards (GRUNOW) every colour sounds its own tone in Gertrud Grunow's colour–sound circle: white C, blue D, turquoise E, green F, red G, violet A, orange B …
+   Every event is a function of film time, so playing, seeking and exporting give the same music.
+   Twelve channels: each thread sounds from where it hangs in the dome.
+   ===================================================================== */
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19], earW = new Weaver(), earE = new Endless(), earS = new Still(1), WALL = [0, 90, 180, -90, null, 0];
+// {t start, l length, f pitch, v loudness, az degrees to the right of front (null = everywhere), k kind}
+const HIGH = new Set(['white', 'yellow', 'orange', 'pink', 'cobalt', 'teal'].map((k) => PAL[k].join()));                // the threads that sing an octave higher
+const pitch = (k, root, c) => 110 * 2 ** ((SCALE[k] + root) / 12 + (HIGH.has(c.map(Math.round).join()) ? 1 : 0));
+const GRUNOW = 62, TONES = Object.entries({ white: 0, burgundy: 1, cobalt: 2, navy: 2, pink: 3, teal: 4, emerald: 5, olive: 5, vermilion: 7, lilac: 9, orange: 11, yellow: 11, ink: null }).map(([k, n]) => [PAL[k], n]);   // yellow is a pale orange and shares its B. Ink is silent
+const toneMemo = new Map(), toneOf = (c) => { const key = c.map(Math.round).join(); let n = toneMemo.get(key); if (n === undefined) { let d = 1e9; for (const [q, v] of TONES) { const e = (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 + (q[2] - c[2]) ** 2; if (e < d) { d = e; n = v; } } toneMemo.set(key, n); } return n; };
+const C3 = 130.81, OCT = [0, 1, 1, 2, 0, 2, 1, 1, 2], colourPitch = (c, oct) => { const n = toneOf(c); return n === null ? null : C3 * 2 ** (n / 12 + oct); };
+// the deep tone of a crossing: the colour's tone, brought down to 35–65 Hz
+const deep = (c) => { let f = colourPitch(c, -2) ?? 49; while (f > 66) f /= 2; while (f < 35) f *= 2; return f; };
+// the colours of a finished line: one soft low chord, the new thread and at most two of the threads lifted over it, all at once. When the lines come faster than
+// this the chord does not: it sounds about every 0.7 s, so it never turns into a run of blips
+const SLOT = 0.7;
+function colours(J, T, t, wc, lifted, out) {
+  if (J > 0 && Math.floor(filmOf(T) / SLOT) === Math.floor(filmOf(timeOf(J - 1)) / SLOT)) return; const seen = new Set(), a = colourPitch(wc, 0); if (a) { seen.add(toneOf(wc)); out.push({ t, l: 1.5, f: a, v: 0.1, az: 0, k: 'soft' }); }
+  for (let q = 0, n = 0; q < 9 && n < 2; q++) { const k = (q * 4 + J) % 9, c = lifted(k), z = c && toneOf(c); if (!c || z === null || seen.has(z)) continue; seen.add(z); n++; out.push({ t, l: 1.3, f: colourPitch(c, 0), v: 0.065, az: (k - 4) * 14, k: 'soft' }); }
+}
+// 1 · up to SOLO every woven row is one step of the music
+function rowEvents(J, out) {
+  const T = timeOf(J), sp = speedAt(T), o = prog(J), root = o.root;
+  earW.ensure(J + 2, 2, 2); const bit = (J, i) => { const q = ((J & MM) * N * LANES + i) * 4, p = earW.px; return p[q + 3] ? [p[q], p[q + 1], p[q + 2]] : null; };
+  const tone = (t, k, c, az, v, l) => out.push({ t, l, f: pitch(k, root, c), v, az, k: 'tone' }), tick = (t, k, az, v) => out.push({ t, l: 0.03, f: 1800 + k * 420, v, az, k: 'tick' });
+  const wc = o.C.F[mod(J, o.C.F.length)]; if (T < 60) { const calm = calmAt(T), tb = timeOf(J + 0.78), te = timeOf(J + 0.86); out.push({ t: T, l: filmOf(timeOf(J + 0.7)) - filmOf(T), f: deep(wc), v: 0.26 * (1 - 0.4 * calm), az: J % 2 === 0 ? 1 : -1, k: 'shuttle' }, { t: tb, l: 0.22, f: 62, v: 0.4, az: 0, k: 'beat' }, { t: tb, l: 0.05, f: 700, v: 0.22, az: 0, k: 'tick' }); colours(J, T, tb, wc, (k) => bit(J + 1, k * 14 + 4), out); return; }
+  if (T < GRUNOW) colours(J, T, T, wc, (k) => bit(J, k * 14 + 4), out);
+  const spin = at(CL.spin, T); for (let k = 0; k < 9; k++) { const i = k * 14 + 4, c = bit(J, i), az = (i - 64 - spin) / 128 * 360; if (!c || T < GRUNOW) continue; { if ((k + J) % 3 === 0) out.push({ t: T, l: 0.45, f: pitch(k, root, c), v: 0.05, az, k: 'tone' }); if (J % 4 === 0 && k % 3 === 0) out.push({ t: T + k * 0.05, l: 1.1, f: pitch(k, root, c) / 2, v: 0.05, az, k: 'tone' }); } } // when the threads turn downwards the music drops too: a lower ground, the five-note scale, and slow low echoes
+  if (J % 2 === 0) out.push({ t: T, l: 0.14, f: 62, v: J % 8 === 0 ? 0.3 : 0.13, az: 0, k: 'beat' });
+}
+// 2 · after that the music has its own pulse. While the cloth stands still it reads it row after row, like the drum of a music box, and hears whatever the glitches
+// have changed; once the rewriting begins it reads the newest row, at the working edge
+function stepEvents(n, out) {
+  const T = timeOf(n, CL.mus), sp = curve('beat', T), root = progAt(T).root, fade = 1 - ramp(T, 318, 335); if (T >= 335) return; const clk = at(CL.clock, T), R = Math.floor(posAt(T)), hold = held(T), dance = T > DANCE[0] && T < DANCE[1]; if (hold) earS.to(T); else if (T < 283) earW.ensure(R + 1, 2, 2);
+  for (let k = 0; k < 9; k++) { const i = k * 14 + 4; let c, az, p, q, rough = false;
+    if (hold) { const r = 127 - n % 128; p = earS.px; q = (((rowHold - 128 + r) & MM) * N * LANES + i) * 4; rough = earS.gl[r * N + i] > 0; } else if (T < 283) { const l = T < 209 ? 0 : (n + k) % 5; p = earW.px; q = (((R + OFF[l]) & MM) * N * LANES + l * N + i) * 4; } else { const I = i - 64, J = T < PART ? R : R - 1 - (n * 3) % 120; earE.patch(J, I, 1); p = earE.px; q = ((J & MM) * M + (I & MM)) * 4; }
+    if (!p[q + 3] || (dance && (n + k) % 2)) continue; c = [p[q], p[q + 1], p[q + 2]];
+    if (T < 131) az = (i - 64) / 128 * 360; else if (T < 209) az = (clk * 0.09 + 0.5 + k % 4 * PI / 2) / D2R; else if (T < 283) { const l = (n + k) % 5; az = WALL[l] === null ? null : WALL[l] + (i - 64) / 64 * 40; } else az = (i - 64) * 1.4;
+    out.push({ t: T + k * 0.006, l: 0.03, f: 1800 + k * 420, v: 0.075 * fade, az, k: 'tick' }, { t: T + k * 0.006, l: sp < 4.5 ? 0.5 : 0.3, f: pitch(k, root, c), v: 0.05 * fade, az, k: rough ? 'rough' : 'tone' }); }
+  if (!dance) { if (n % 2 === 0) out.push({ t: T, l: 0.14, f: 62, v: (n % 8 === 0 ? 0.3 : 0.13) * fade, az: 0, k: 'beat' }); return; }
+  // the three bodies are the band, and each swells when it plays: the cube is the drum, the ball the bass, the pyramid a bright chord
+  const dir = (w) => (clk * 0.09 + 0.5) / D2R + w, m = Math.floor(n / 16), low = 55 * 2 ** (root / 12);
+  if (isHit(2, n)) out.push({ t: T, l: 0.3, f: 52, v: 0.5, az: dir(240), k: 'beat' });
+  if (isHit(3, n)) { const f = low * 2 ** ([0, 7, 0, 3][(mod(n, 16) + m) % 4] / 12); out.push({ t: T, l: 0.55, f, v: 0.3, az: dir(120), k: 'bass' }); }
+  if (isHit(0, n)) [[12, 19, 24], [12, 16, 21], [14, 19, 26], [9, 16, 21]][mod(m, 4)].forEach((q, i) => out.push({ t: T + i * 0.012, l: 0.6, f: 110 * 2 ** ((q + root) / 12), v: 0.08, az: dir(0) + (i - 1) * 12, k: 'tone' }));
+  if (n % 2) out.push({ t: T, l: 0.03, f: 5200, v: 0.05, az: dir(240 + n * 15), k: 'tick' });
+}
+// 3 · the journey: every loose thread the ball passes is plucked. The end: the nine central threads are plucked as they curl, and run through the scale as they are pulled out
+const PLUCKS = (() => { const a = [{ t: FILM_START + 0.1, l: 4.5, f: C3 * 2, v: 0.1, az: null, k: 'soft' }]; for (let n = 0; n < 12; n++) a.push({ t: n * 0.25 - 2.7, k: [0, 2, 4, 3, 5, 4, 6, 5, 7][n % 9], n, v: 0.05 + 0.05 * Math.min(1, n / 6), l: 0.9, az: n % 2 ? 12 : -12, f: 1 }); for (let n = 0; n < 22; n++) a.push({ t: CURL + 0.4 + n * 0.48 + hash(n, 601) * 0.2, k: 8 - Math.floor(hash(n, 602) * 9), v: 0.085, l: 1.4, az: hash(n, 603) * 120 - 60, f: n % 3 ? 1 : 2 });
+  for (let n = 0; n < 9; n++) for (let q = 0; q < 6; q++) a.push({ t: OUT + n * 1.05 + 1.5 + q * 0.13 * (1 - q * 0.07), k: clamp(8 - n + (n % 2 ? q : 5 - q) - 2, 0, 8), v: 0.075 * (1 - q * 0.1), l: q === 5 ? 1.6 : 0.5, az: (n % 2 ? 1 : -1) * (10 + q * 16), f: 1 }); // each thread runs up or down the scale as it is drawn out
+ return a; })();
+// long tones under the weave: the ground note of the present program, its fifth, and a third voice that changes
+function padEvents(n, out) { const t = Math.max(n * 7, FILM_START), l = Math.min(n * 7 + 11, FILM_END - 0.5) - t; if (l < 2) return; const s0 = scoreOf(t), root = progAt(scoreOf(t + 2)).root; [[-12, 0.1], [-5, 0.055], [(s0 < GRUNOW - 4 ? [3, 7, 2, 10] : [4, 7, 2, 9])[mod(n, 4)], 0.035]].forEach(([s, v], i) => out.push({ t, l, f: 110 * 2 ** ((s + root) / 12), v, az: n * 37 + i * 120, k: 'pad' })); }
+// the notes between two film seconds. They are worked out in score seconds and handed on in film seconds; only the long tones are counted in film seconds from the start
+function eventsBetween(fa, fb) { const out = [], a = scoreOf(fa), b = scoreOf(fb);
+  for (const [clock, fn, t0, t1] of [[CL.pos, rowEvents, 0, SOLO], [CL.mus, stepEvents, SOLO, SCORE_END]]) { const x = Math.max(a, t0), y = Math.min(b, t1); if (y <= t0 || x >= y) continue; for (let J = Math.max(0, Math.ceil(at(clock, x) - 1e-9)), e = at(clock, y); J < e; J++) { const T = timeOf(J, clock); if (T >= x - 1e-6 && T < y && (fn === rowEvents || J > 0)) fn(J, out); } }
+  for (const p of PLUCKS) if (p.t >= a && p.t < b) { if (p.k === 'soft') { out.push({ ...p }); continue; } const root = p.t < 0 ? 0 : progAt(p.t).root; out.push({ t: p.t, l: p.l, f: p.n !== undefined ? colourPitch(prog(0).C.W[p.n * 7 + 3], OCT[p.n % 9]) ?? 130.81 : 110 * p.f * 2 ** ((SCALE[p.k] + root) / 12), v: p.v, az: p.az, k: 'tone' }, { t: p.t, l: 0.03, f: 1800 + p.k * 420, v: p.v, az: p.az, k: 'tick' }); }
+  for (const e of out) e.t = filmOf(e.t);
+  for (let n = Math.floor(fa / 7) - 1; n * 7 < fb; n++) { const t = Math.max(n * 7, FILM_START); if (t >= fa && t < fb && (n + 1) * 7 > FILM_START) padEvents(n, out); } return out; }
+
+const polar = (deg, r) => ({ x: -Math.sin(deg * D2R) * r, y: Math.cos(deg * D2R) * r }); // clockwise on the image from front (bottom)
+let ctx = null, master, loom = null, startAt = 0, waiting = FILM_START, doneTo = FILM_START; const live = [], chanLevel = new Float32Array(12);
+const filmT = () => ctx ? clamp(ctx.currentTime - startAt, FILM_START, FILM_END) : waiting;
+// power-normalised pan round the speaker ring; deg is clockwise on the image from front
+function panGains(deg, out) { let sum = 0; for (let i = 0; i < 12; i++) { const w = Math.exp(CONFIG.focus * (Math.cos((deg - CONFIG.speakers[i]) * D2R) - 1)); out[i] = w; sum += w; } for (let i = 0; i < 12; i++) out[i] = Math.sqrt(out[i] / sum); return out; }
+const busOf = (az) => az === null ? 24 : mod(Math.round(-az / 15), 24);          // to the right of front is counter-clockwise on the image
+const busPan = Array.from({ length: 25 }, (_, b) => b === 24 ? new Float32Array(12).fill(1 / Math.sqrt(12)) : panGains(b * 15, new Float32Array(12)));
+function limiterCurve() { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x); c[i] = a < 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); } return c; }
+function buildEngine(ac) {
+  const mg = ac.createChannelMerger(12), sh = ac.createWaveShaper(), ms = ac.createGain(); sh.curve = limiterCurve(); ms.gain.value = CONFIG.masterVolume;
+  for (const nd of [sh, ms]) { nd.channelCountMode = 'explicit'; nd.channelCount = 12; nd.channelInterpretation = 'discrete'; }
+  mg.connect(sh); sh.connect(ms);
+  // the room: two different echoes, spread over alternate speakers all round
+  const rnd = rng(1926), len = Math.floor(ac.sampleRate * 2.2), ir = ac.createBuffer(2, len, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * Math.pow(1 - i / len, 3.6) * (i < 200 ? i / 200 : 1); }
+  const conv = ac.createConvolver(); conv.buffer = ir; const spl = ac.createChannelSplitter(2), send = ac.createGain(); send.gain.value = 0.5; send.connect(conv); conv.connect(spl); for (let i = 0; i < 12; i++) { const w = ac.createGain(); w.gain.value = 0.32 / Math.sqrt(6); spl.connect(w, i % 2); w.connect(mg, 0, i); }
+  const buses = busPan.map((p) => { const g = ac.createGain(); g.gain.value = CONFIG.level; p.forEach((v, i) => { if (v < 0.03) return; const w = ac.createGain(); w.gain.value = v; g.connect(w); w.connect(mg, 0, i); }); const wet = ac.createGain(); g.connect(wet); wet.connect(send); g.dry = ac.createGain(); g.dry.gain.value = CONFIG.level; p.forEach((v, i) => { if (v < 0.03) return; const w = ac.createGain(); w.gain.value = v; g.dry.connect(w); w.connect(mg, 0, i); }); return g; }); // .dry: the same place without the echo
+  const noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = rnd() * 2 - 1;
+  // the ticks of the heddles are short bursts of noise ringing at one pitch, made once; a rough tone is the first odd partials of a square
+  const ticks = new Map(), tickOf = (f) => { let b = ticks.get(f); if (b) return b; const n = Math.round(ac.sampleRate * 0.035), w = 2 * PI * f / ac.sampleRate, r = 1 - w / 10, a1 = 2 * r * Math.cos(w), a2 = -r * r, rn = rng(Math.round(f)); b = ac.createBuffer(1, n, ac.sampleRate); const d = b.getChannelData(0); let y1 = 0, y2 = 0; for (let i = 0; i < n; i++) { const y = (rn() * 2 - 1) * (1 - r) * 1.6 + a1 * y1 + a2 * y2; y2 = y1; y1 = y; d[i] = y * Math.min(1, i / 20) * Math.pow(1 - i / n, 3); } ticks.set(f, b); return b; };
+  const H = [0, 1, 0, 0.3, 0, 0.14, 0, 0.06], rough = ac.createPeriodicWave(new Float32Array(H.length), new Float32Array(H), { disableNormalization: true });
+  return { master: ms, buses, ac, noise, tickOf, rough };
+}
+function voice(E, ev, when) { when = Math.max(0, when);
+  const ac = E.ac, g = ac.createGain(), P = g.gain, end = when + ev.l, v = Math.max(ev.v, 1e-4); let s;
+  if (ev.k === 'shuttle') { const o2 = ac.createOscillator(), h2 = ac.createGain(), en = ac.createGain(), E2 = en.gain; s = ac.createOscillator(); s.frequency.setValueAtTime(ev.f * 0.94, when); s.frequency.linearRampToValueAtTime(ev.f, when + ev.l * 0.35); o2.type = 'triangle'; o2.frequency.setValueAtTime(ev.f * 1.88, when); o2.frequency.linearRampToValueAtTime(ev.f * 2, when + ev.l * 0.35); h2.gain.value = 0.28; // a deep sine, with a little of its octave so small speakers show it too
+    E2.setValueAtTime(0, when); E2.linearRampToValueAtTime(1, when + ev.l * 0.3); E2.setValueAtTime(1, when + ev.l * 0.6); E2.linearRampToValueAtTime(0, end); s.connect(en); o2.connect(h2).connect(en); en.connect(g); P.value = v; o2.start(when); o2.stop(end); // it travels from one side to the other
+    const n = 8, h = ev.l / n; for (let i = 0; i < n; i++) { const w = ac.createGain(), m = when + (i + 0.5) * h; w.gain.value = 0; w.gain.setValueAtTime(0, Math.max(0, m - h)); w.gain.linearRampToValueAtTime(1, m); w.gain.linearRampToValueAtTime(0, m + h); g.connect(w); w.connect(E.buses[busOf(ev.az * lerp(-75, 75, i / (n - 1)))]); } s.start(when); s.stop(end + h); return { s, g, when, end, ev }; }
+  if (ev.k === 'tick') { s = ac.createBufferSource(); s.buffer = E.tickOf(ev.f); s.connect(g); P.value = v * 2; s.start(when); }
+  else { s = ac.createOscillator(); s.type = ev.k === 'beat' || ev.k === 'soft' ? 'sine' : 'triangle'; s.frequency.setValueAtTime(ev.k === 'beat' ? ev.f * 1.9 : ev.f, when); if (ev.k === 'beat') s.frequency.exponentialRampToValueAtTime(ev.f, when + 0.04);
+    if (ev.k === 'rough') s.setPeriodicWave(E.rough); s.connect(g); // a glitch in the program roughens the tone
+    const q = ev.k === 'rough' ? v * 0.6 : v; P.setValueAtTime(0, when); if (ev.k === 'pad') { P.linearRampToValueAtTime(q, when + Math.min(4, ev.l * 0.4)); P.setValueAtTime(q, when + ev.l * 0.6); P.linearRampToValueAtTime(0, end); } else { P.linearRampToValueAtTime(q, when + (ev.k === 'soft' ? 0.07 : 0.004)); P.exponentialRampToValueAtTime(1e-4, end); } s.start(when); }
+  { const b = E.buses[busOf(ev.az)]; g.connect(ev.k === 'soft' ? b.dry : b); } s.stop(end + 0.02); return { s, g, when, end, ev };
+}
+
+/* ---------- routing ---------- */
+let route={mode:'stereo'},splitter,panners=[],stereoSum,comp,tap=null,silent;
+function buildRouting(){
+  splitter=ctx.createChannelSplitter(12);
+  stereoSum=ctx.createGain();stereoSum.gain.value=.55;
+  comp=ctx.createDynamicsCompressor();comp.threshold.value=-8;comp.ratio.value=8;comp.attack.value=.005;comp.release.value=.2;
+  for(let i=0;i<12;i++){const p=ctx.createStereoPanner();p.pan.value=clamp(-Math.sin(CONFIG.speakers[i]*D2R)*CONFIG.stereoWidth,-1,1);splitter.connect(p,i);p.connect(stereoSum);panners.push(p);}
+  stereoSum.connect(comp);comp.connect(ctx.destination);
+  silent=ctx.createGain();silent.gain.value=0;silent.connect(ctx.destination);
+}
+async function makeTap(){
+  const opts={channels:12,block:CONFIG.ndi.block};
+  if(ctx.audioWorklet){
+    try{
+      const code=`class Tap extends AudioWorkletProcessor{constructor(o){super();const p=o.processorOptions;this.ch=p.channels;this.block=p.block;this.buf=new Float32Array(this.ch*this.block);this.pos=0;}
+process(inputs){const inp=inputs[0]||[];for(let c=0;c<this.ch;c++){const s=inp[c],off=c*this.block+this.pos;if(s)this.buf.set(s,off);else this.buf.fill(0,off,off+128);}
+this.pos+=128;if(this.pos>=this.block){this.port.postMessage(this.buf,[this.buf.buffer]);this.buf=new Float32Array(this.ch*this.block);this.pos=0;}return true;}}
+registerProcessor('ndi-tap',Tap);`;
+      const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+      await ctx.audioWorklet.addModule(url);
+      const node=new AudioWorkletNode(ctx,'ndi-tap',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:12,channelCountMode:'explicit',channelInterpretation:'discrete',processorOptions:opts});
+      node.port.onmessage=ev=>ndiSendAudio(ev.data);
+      return node;
+    }catch(err){console.warn('AudioWorklet failed, using ScriptProcessor',err);}
+  }
+  const sp=ctx.createScriptProcessor(CONFIG.ndi.block,12,1);
+  sp.channelCountMode='explicit';sp.channelInterpretation='discrete';
+  sp.onaudioprocess=ev=>{const ib=ev.inputBuffer,B=ib.length,out=new Float32Array(12*B);for(let c=0;c<12;c++)out.set(ib.getChannelData(c),c*B);ndiSendAudio(out,B);};
+  return sp;
+}
+async function setMode(mode){
+  route.mode=mode;
+  if(!ctx)return status();
+  try{master.disconnect();}catch(e){}
+  const dest=ctx.destination;
+  if(mode==='multi'){
+    const ch=Math.min(12,dest.maxChannelCount);
+    dest.channelCount=ch;dest.channelCountMode='explicit';dest.channelInterpretation='discrete';
+    master.connect(dest);
+  }else{
+    dest.channelCount=2;dest.channelCountMode='explicit';dest.channelInterpretation='speakers';
+    if(mode==='stereo'||(mode==='ndi'&&CONFIG.ndi.monitor))master.connect(splitter);
+    if(mode==='ndi'){if(!tap){tap=await makeTap();tap.connect(silent);}master.connect(tap);}
+  }
+  if(mode==='ndi')ndiConnect();else ndiClose();
+  status();
+}
+
+/* ---------- NDI link: binary frames over WebSocket to ndi_bridge.py ----------
+   header 16 bytes LE: u8 type(1 audio,2 video) u8 version(1) u16 channels | u32 sampleRate|width | u32 frames|height | u32 0
+   audio payload: float32 planar [ch][frames]; video payload: RGBA bytes */
+let ws=null,wsTimer=null,ndiSent=0;
+function ndiConnect(){
+  if(ws&&(ws.readyState===0||ws.readyState===1))return;
+  clearTimeout(wsTimer);
+  try{ws=new WebSocket(CONFIG.ndi.url);}catch(e){wsTimer=setTimeout(ndiConnect,2000);return status();}
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>status();ws.onclose=()=>{status();if(route.mode==='ndi')wsTimer=setTimeout(ndiConnect,2000);};ws.onerror=()=>{};
+}
+function ndiClose(){clearTimeout(wsTimer);if(ws){ws.onclose=null;ws.close();ws=null;}}
+function ndiSendAudio(planar,frames=CONFIG.ndi.block){
+  if(!ws||ws.readyState!==1||ws.bufferedAmount>16e6)return;   // audio always has priority
+  const buf=new ArrayBuffer(16+planar.byteLength),dv=new DataView(buf);
+  dv.setUint8(0,1);dv.setUint8(1,1);dv.setUint16(2,12,true);dv.setUint32(4,ctx.sampleRate,true);dv.setUint32(8,frames,true);
+  new Float32Array(buf,16).set(planar);ws.send(buf);ndiSent++;
+}
+const vcan=document.createElement('canvas'),vctx=vcan.getContext('2d',{willReadFrequently:true});let lastVid=0;
+function ndiSendVideo(){
+  if(route.mode!=='ndi'||!CONFIG.ndi.video||!ws||ws.readyState!==1||ws.bufferedAmount>1e6)return;   // skip a video frame rather than delay audio
+  const now=performance.now();if(now-lastVid<1000/CONFIG.ndi.videoFps)return;lastVid=now;
+  const s=CONFIG.ndi.videoSize;if(vcan.width!==s){vcan.width=vcan.height=s;}
+  vctx.drawImage(canvas,0,0,s,s);const px=vctx.getImageData(0,0,s,s).data;
+  const buf=new ArrayBuffer(16+px.byteLength),dv=new DataView(buf);
+  dv.setUint8(0,2);dv.setUint8(1,1);dv.setUint32(4,s,true);dv.setUint32(8,s,true);
+  new Uint8Array(buf,16).set(px);ws.send(buf);
+}
+
+
+/* ---------- transport ---------- */
+async function initAudio() {
+  try { ctx = new AudioContext({ sampleRate: CONFIG.sampleRate, latencyHint: CONFIG.latencyHint }); } catch (e) { ctx = new AudioContext({ latencyHint: CONFIG.latencyHint }); }
+  startAt = ctx.currentTime - waiting; doneTo = waiting; loom = buildEngine(ctx); master = loom.master; buildRouting();
+  if (sinkSel.value) await setSink(sinkSel.value);
+  await setMode(route.mode); startAt = ctx.currentTime - waiting; setInterval(tick, 50);
+}
+function silence() { const now = ctx.currentTime; for (const v of live) { try { v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0, now, 0.015); v.s.stop(now + 0.1); } catch (e) {} } live.length = 0; }
+function seek(t) { t = clamp(t, FILM_START, FILM_END - 0.05); if (scoreOf(t) < 268) warmEndless = true; if (!ctx) { waiting = t; return; } silence(); startAt = ctx.currentTime + 0.05 - t; doneTo = t; }
+function tick() { if (!ctx || ctx.state !== 'running' || !$('start').hidden) return; const now = filmT(); if (now >= FILM_END) { ctx.suspend(); return; } const to = now + 0.4; if (to <= doneTo) return;
+  for (const ev of eventsBetween(doneTo, to)) if (startAt + ev.t > ctx.currentTime - 0.05) live.push(voice(loom, ev, Math.max(ctx.currentTime, startAt + ev.t))); doneTo = to;
+  for (let i = live.length - 1; i >= 0; i--) if (live[i].end < ctx.currentTime) live.splice(i, 1); }
+function meters() { const now = ctx.currentTime; chanLevel.fill(0); for (const v of live) if (v.when <= now && v.end > now) { const u = (now - v.when) / (v.end - v.when), az = v.ev.k === 'shuttle' ? v.ev.az * lerp(-75, 75, u) : v.ev.az, p = busPan[busOf(az)], e = v.ev.v * (v.ev.k === 'pad' || v.ev.k === 'shuttle' ? 1 : (1 - u) ** 2); for (let i = 0; i < 12; i++) chanLevel[i] += p[i] * e; } }
+
+/* =====================================================================
+   RENDER OUT — frames: PNG sequence into a folder you pick (Chrome/Edge)
+   audio: 24-bit WAV, rendered a minute at a time so the whole film fits in memory
+   ===================================================================== */
+const SC = SCENES.map((s, i) => ({ ...s, t1: i < SCENES.length - 1 ? SCENES[i + 1].t0 : FILM_END, no: `${PART_KEYS.indexOf(s.part) + 1}.${SCENES.filter((q) => q.part === s.part).indexOf(s) + 1}` }));
+const SECT = Object.fromEntries(PART_KEYS.map((p) => { const l = SC.filter((s) => s.part === p); return [p, { t0: l[0].t0, t1: l[l.length - 1].t1 }]; }));
+const sceneAt = (t) => { let i = 0; SC.forEach((s, k) => { if (t >= s.t0) i = k; }); return i; };
+let rendering = false, cancelRender = false;
+const rStatus = (m) => { $('rStatus').textContent = m; };
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+const exportRange = () => { const f = $('rRange').value; if (!f) return { t0: FILM_START, t1: FILM_END, name: 'stolzl' }; if (SECT[f]) return { ...SECT[f], name: `stolzl_${PART_KEYS.indexOf(f) + 1}` }; const p = SC.find((q) => q.no === f); return { t0: p.t0, t1: p.t1, name: `stolzl_${f}` }; };
+async function writeFrames(dir, fps, f0, f1, say = () => {}) { const c0 = performance.now(); let f = f0;
+  for (; f < f1 && !cancelRender; f++) { setAt(f / fps + FILM_START); draw(canvas.width); const blob = await new Promise((r) => canvas.toBlob(r, 'image/png')); const fh = await dir.getFileHandle(`frame_${String(f).padStart(6, '0')}.png`, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close();
+    if (f % 5 === 0) { const el = (performance.now() - c0) / 1000, eta = el / (f - f0 + 1) * (f1 - f - 1); say(`frame ${f - f0 + 1} / ${f1 - f0} · ${Math.round(eta)} s left`); } } return f - f0; }
+async function renderFrames() {
+  if (rendering) { cancelRender = true; return; }
+  if (!window.showDirectoryPicker) { rStatus('Frame export needs Chrome or Edge (it writes into a folder you choose).'); return; }
+  let dir; try { dir = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; }
+  const fps = +$('fps').value, f0 = Math.ceil((exportRange().t0 - FILM_START) * fps), f1 = Math.ceil((exportRange().t1 - FILM_START) * fps), btn = $('rFrames'); if (ctx && ctx.state === 'running') await ctx.suspend();
+  rendering = true; cancelRender = false; btn.textContent = 'Stop'; fitResolution(true);
+  try { const n = await writeFrames(dir, fps, f0, f1, rStatus); rStatus(cancelRender ? 'Stopped.' : `Done: ${n} frames at ${fps} fps, ${canvas.width} px.`); } catch (e) { rStatus('Frame export failed: ' + e.message); }
+  finally { rendering = false; fitResolution(); btn.textContent = 'PNG frames…'; }
+}
+async function renderChunk(stereo, t0, t1) {
+  const from = Math.max(FILM_START, Math.floor(t0 - 12)), sr = CONFIG.sampleRate, ch = stereo ? 2 : 12, skip = Math.round((t0 - from) * sr), n = Math.round((t1 - t0) * sr); // begin early, so the long tones and the echo are already there
+  const oc = new OfflineAudioContext({ numberOfChannels: ch, length: skip + n, sampleRate: sr }), E = buildEngine(oc);
+  if (stereo) { const sp = oc.createChannelSplitter(12), sum = oc.createGain(), cp = oc.createDynamicsCompressor(); sum.gain.value = 0.55; cp.threshold.value = -8; cp.ratio.value = 8; cp.attack.value = 0.005; cp.release.value = 0.2;
+    for (let i = 0; i < 12; i++) { const p = oc.createStereoPanner(); p.pan.value = clamp(-Math.sin(CONFIG.speakers[i] * D2R) * CONFIG.stereoWidth, -1, 1); sp.connect(p, i); p.connect(sum); } E.master.connect(sp); sum.connect(cp); cp.connect(oc.destination);
+  } else { oc.destination.channelCountMode = 'explicit'; oc.destination.channelInterpretation = 'discrete'; E.master.connect(oc.destination); }
+  for (const ev of eventsBetween(from, t1)) voice(E, ev, ev.t - from);
+  const buf = await oc.startRendering(), out = new Uint8Array(n * ch * 3), cs = Array.from({ length: ch }, (_, c) => buf.getChannelData(c)); let o = 0;
+  for (let i = skip; i < skip + n; i++) for (let c = 0; c < ch; c++) { const v = Math.round(clamp(cs[c][i], -1, 1) * 8388607); out[o++] = v & 255; out[o++] = (v >> 8) & 255; out[o++] = (v >> 16) & 255; }
+  return out;
+}
+function wavHeader(ch, sr, data) { const ab = new ArrayBuffer(68), dv = new DataView(ab), u8 = new Uint8Array(ab); // WAVE_FORMAT_EXTENSIBLE, 24-bit PCM
+  let o = 0; const str = (x) => { for (const c of x) u8[o++] = c.charCodeAt(0); }, u32 = (v) => { dv.setUint32(o, v, true); o += 4; }, u16 = (v) => { dv.setUint16(o, v, true); o += 2; };
+  str('RIFF'); u32(60 + data); str('WAVE'); str('fmt '); u32(40); u16(0xFFFE); u16(ch); u32(sr); u32(sr * ch * 3); u16(ch * 3); u16(24); u16(22); u16(24); u32(0);
+  [1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71].forEach((b) => { u8[o++] = b; }); str('data'); u32(data); return ab; }
+async function renderAudio(stereo, t0, t1) {
+  const ch = stereo ? 2 : 12, parts = [], c0 = performance.now(); let bytes = 0;
+  for (let a = t0; a < t1 - 1e-6;) { const b = Math.min(t1, Math.floor(a / 60 + 1) * 60); rStatus(`Rendering ${stereo ? 'stereo' : '12-channel'} audio… ${Math.round((a - t0) / (t1 - t0) * 100)} %`); const u = await renderChunk(stereo, a, b); bytes += u.length; parts.push(new Blob([u])); a = b; }
+  const blob = new Blob([wavHeader(ch, CONFIG.sampleRate, bytes), ...parts], { type: 'audio/wav' }); rStatus(`Done in ${((performance.now() - c0) / 1000).toFixed(1)} s: ${ch} ch, ${CONFIG.sampleRate} Hz, 24-bit, ${(blob.size / 1e6).toFixed(0)} MB.`); return blob;
+}
+
+/* ---------- live picture size: smaller when frames run slow, now and then it tries to go back up ---------- */
+const AUTO = { on: true, steps: [1, 0.8, 0.65, 0.5, 0.4], i: 0, sum: 0, n: 0, slow: 0, since: 0, wait: 12, film: -1 };
+function fitResolution(full) { const px = full || !AUTO.on ? CONFIG.resolution : Math.round(CONFIG.resolution * AUTO.steps[AUTO.i] / 8) * 8; if (canvas.width !== px) renderer.setSize(px, px, false); }
+function autoResolution(dt, t) {
+  if (!AUTO.on || dt > 250 || !ctx || ctx.state !== 'running') return; const s = sceneAt(t); if (s !== AUTO.film) { AUTO.film = s; AUTO.wait = 12; }
+  AUTO.sum += dt; AUTO.n++; if (AUTO.sum < 500) return; const ms = AUTO.sum / AUTO.n; AUTO.sum = AUTO.n = 0; AUTO.since += 0.5; AUTO.slow = ms > 21 ? AUTO.slow + 1 : 0;
+  if (AUTO.slow >= 2 && AUTO.i < AUTO.steps.length - 1) { if (AUTO.since < 4 && AUTO.raised) AUTO.wait = Math.min(120, AUTO.wait * 2); AUTO.i++; AUTO.raised = false; AUTO.slow = AUTO.since = 0; fitResolution(); }
+  else if (AUTO.i > 0 && !AUTO.slow && AUTO.since >= AUTO.wait) { AUTO.i--; AUTO.raised = true; AUTO.since = 0; fitResolution(); }
+}
+// guides and speaker meters lie over the picture on their own layer, so they never reach an export or NDI
+let showGuides = true, showSpk = false; const over = $('over'), og = over.getContext('2d');
+function drawOver() { const px = Math.round(over.clientWidth * Math.min(2, devicePixelRatio)) || 1024; if (over.width !== px) over.width = over.height = px; const W = px, S2 = W / 2, g = og; g.clearRect(0, 0, W, W);
+  if(showGuides&&window.__guides()&&!document.fullscreenElement) { g.strokeStyle = g.fillStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 3; g.beginPath(); g.arc(S2, S2, S2 - 1, 0, 7); g.stroke(); g.beginPath(); g.arc(S2, S2, 0.6 * S2, 0, 7); g.setLineDash([W / 200, W / 200]); g.stroke(); g.setLineDash([]);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = `${W / 70}px ui-monospace,monospace`; g.textAlign = 'center'; g.fillText('FRONT', S2, W - W / 60); g.fillText('zenith', S2, S2 + W / 36); g.shadowBlur = 0; }
+  if (showSpk) CONFIG.speakers.forEach((az, i) => { const p = polar(az, 0.93), lv = clamp(chanLevel[i] * 4), q = polar(az, 0.985); g.fillStyle = `rgba(255,255,255,${0.3 + 0.7 * lv})`; g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 1; g.beginPath(); g.arc(S2 + p.x * S2, S2 + p.y * S2, W * (0.003 + 0.007 * lv), 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.font = `${W / 90}px ui-monospace,monospace`; g.textAlign = 'center'; g.fillText(String(i + 1), S2 + q.x * S2, S2 + q.y * S2 + W / 250); g.shadowBlur = 0; }); }
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+const panel = $('panel'), sinkSel = $('sink'), scrub = $('scrub'), el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
+scrub.min = FILM_START; scrub.max = FILM_END.toFixed(1); const opt = (v, t) => $('rRange').append(el('option', { value: v, textContent: t }));
+PART_KEYS.forEach((p, i) => { opt(p, `part ${i + 1} · ${PART_NAMES[p]}`); const h = el('button', { textContent: `${i + 1} ${PART_NAMES[p]}`, className: 'sceneHead' }); h.dataset.f = p; h.onclick = () => seek(SECT[p].t0); $('scenes').append(el('div', { className: 'row' }, h));
+  $('scenes').append(el('div', { className: 'row scenes' }, ...SC.filter((s) => s.part === p).map((s) => { const b = el('button', { textContent: s.no, title: `${s.name} · ${s.note}` }); b.dataset.k = SC.indexOf(s); b.onclick = () => seek(s.t0); return b; }))); });
+SC.forEach((s) => opt(s.no, `${s.no} ${s.name}`));
+
+let warmEndless = true;
+$('ndiUrl').value = CONFIG.ndi.url; $('ndiMon').checked = CONFIG.ndi.monitor; $('ndiVid').checked = CONFIG.ndi.video;
+$('mode').onchange = (e) => setMode(e.target.value);
+$('ndiUrl').onchange = (e) => { CONFIG.ndi.url = e.target.value; ndiClose(); if (route.mode === 'ndi') ndiConnect(); };
+$('ndiMon').onchange = (e) => { CONFIG.ndi.monitor = e.target.checked; setMode(route.mode); };
+$('ndiVid').onchange = (e) => { CONFIG.ndi.video = e.target.checked; };
+$('vol').oninput = (e) => { CONFIG.masterVolume = +e.target.value; if (master) master.gain.setTargetAtTime(CONFIG.masterVolume, ctx.currentTime, 0.05); };
+$('res').onchange = (e) => { CONFIG.resolution = +e.target.value; AUTO.i = 0; fitResolution(); };
+$('autoRes').onchange = (e) => { AUTO.on = e.target.checked; AUTO.i = 0; fitResolution(); };
+$('guides').onchange = (e) => { showGuides = e.target.checked; }; $('spk').onchange = (e) => { showSpk = e.target.checked; };
+$('rFrames').onclick = renderFrames; let audioBusy = false;
+async function exportAudio(stereo) { if (audioBusy) return; audioBusy = true; const r = exportRange(); try { download(await renderAudio(stereo, r.t0, r.t1), `${r.name}_dome_${stereo ? 'stereo' : '12ch'}.wav`); } catch (e) { rStatus('Audio export failed: ' + e.message + '. Try one scene at a time.'); } audioBusy = false; }
+$('rAudio').onclick = () => exportAudio(false); $('rStereo').onclick = () => exportAudio(true);
+$('closePanel').onclick = () => panel.classList.add('hidden'); $('menuBtn').onclick = () => panel.classList.remove('hidden');
+$('restart').onclick = () => seek(FILM_START); $('play').onclick = togglePlay; $('fs').onclick = toggleFs; scrub.oninput = () => seek(+scrub.value);
+$('begin').onclick = async () => { $('start').style.display = 'none'; await initAudio(); $('start').hidden = true; seek(waiting); };
+
+async function listSinks(){
+  if(!navigator.mediaDevices?.enumerateDevices)return;
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId!=='default');
+  const cur=sinkSel.value;sinkSel.innerHTML='<option value="">Default output</option>';
+  devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||`Output ${i+1}`;sinkSel.appendChild(o);});
+  sinkSel.value=cur;
+}
+async function setSink(id){
+  if(!ctx)return;
+  if(!ctx.setSinkId){status('This browser cannot choose an output device; set it in the OS.',true);return;}
+  try{await ctx.setSinkId(id||'');await setMode(route.mode);}catch(e){status('Could not open that device: '+e.message,true);}
+}
+sinkSel.onchange=()=>setSink(sinkSel.value);
+$('names').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());}catch(e){}listSinks();};
+listSinks();
+
+let statusMsg=null,statusWarn=false;
+function status(msg,warn){
+  if(msg!==undefined){statusMsg=msg;statusWarn=!!warn;}
+  const el=$('status');let s='';
+  if(ctx){s+=`${ctx.sampleRate} Hz · device max ${ctx.destination.maxChannelCount} ch\n`;
+    if(route.mode==='multi'){const ch=ctx.destination.channelCount;s+=`sending ${ch} discrete channels`;if(ch<12)s+=`\n⚠ device has ${ch} ch: channels ${ch+1}–12 are dropped`;}
+    if(route.mode==='stereo')s+='12 channels folded to stereo by speaker angle';
+    if(route.mode==='ndi')s+=`bridge ${ws&&ws.readyState===1?'connected':'not connected — run ndi_bridge.py'}`;}
+  else s+='audio starts on Begin';
+  if(statusMsg)s+='\n'+statusMsg;
+  el.textContent=s;el.className=(statusWarn||(route.mode==='multi'&&ctx&&ctx.destination.channelCount<12)||(route.mode==='ndi'&&!(ws&&ws.readyState===1)))?'warn':'';
+}
+status();
+
+
+
+function togglePlay() { if (!ctx) return; if (ctx.state === 'running') ctx.suspend(); else { if (filmT() >= FILM_END - 0.1) seek(FILM_START); ctx.resume(); } }
+function toggleFs() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+document.addEventListener('fullscreenchange', () => {if(document.fullscreenElement)panel.classList.add('hidden');});
+function sceneJump(dir) { const t = filmT(), ks = SC.map((s) => s.t0); if (dir > 0) { const nx = ks.find((x) => x > t + 0.6); if (nx !== undefined) seek(nx); } else { const pv = ks.filter((x) => x < t - 2).pop(); seek(pv ?? FILM_START); } }
+const typing = (e) => e.target.matches && e.target.matches('input[type=text],input[type=number],input:not([type]),select');
+addEventListener('keydown', (e) => {
+  if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.shiftKey && /^Digit[1-9]$/.test(e.code)) { const a = PART_KEYS[+e.code.slice(5) - 1]; if (a) { e.preventDefault(); seek(SECT[a].t0); } return; }
+  const f = { Space: togglePlay, Enter: toggleFs, Backquote: () => panel.classList.toggle('hidden'), ArrowRight: () => sceneJump(1), ArrowLeft: () => sceneJump(-1), Home: () => seek(FILM_START), Digit3: () => { $('spk').checked = showSpk = !showSpk; }, Digit4: () => { $('guides').checked = showGuides = !showGuides; } }[e.code];
+  if (e.code === 'Escape') { if (!document.fullscreenElement) panel.classList.add('hidden'); } else if (f) { e.preventDefault(); document.activeElement?.blur(); f(); }
+});
+const fmt = (t) => { t -= FILM_START; const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, '0')}:${(Math.floor(s * 10) / 10).toFixed(1).padStart(4, '0')}`; };
+let lastUi = 0, lastFrame = 0, hold = false;
+function frame(now) {
+  requestAnimationFrame(frame); const dt = now - lastFrame; lastFrame = now; if (hold) return; const t = filmT(), on = !!ctx && ctx.state === 'running';
+  if (!rendering) { if (warmEndless && scoreOf(t) < 272) warmEndless = !endless.prepare(Math.floor(posAt(272)) + 3); autoResolution(dt, t); setAt(t); draw(canvas.width); ndiSendVideo(); if (ctx) meters(); } // the endless cloth is begun early, so there is no pause when the walls open
+  if (now - lastUi > 100) { lastUi = now; drawOver(); const k = sceneAt(t); $('tc').textContent = fmt(t) + ' / ' + fmt(FILM_END) + (ctx && !on ? ' ❚❚' : ''); $('liveRes').textContent = 'now ' + canvas.width + ' px'; $('sceneName').textContent = ctx ? `${SC[k].no} ${SC[k].name}` : 'not started'; $('sceneName').title = SC[k].note;
+    if (document.activeElement !== scrub) scrub.value = t; document.querySelectorAll('.sceneHead').forEach((b) => b.classList.toggle('on', SC[k].part === b.dataset.f)); document.querySelectorAll('.scenes button').forEach((b) => b.classList.toggle('on', +b.dataset.k === k)); if (route.mode === 'ndi') status(); }
+}
+// warm-up: draw with every shape once, so no shader has to compile during the film
+fitResolution(); for (const t of [1, 90, 115, 135, 250, 308, 330]) { setAt(filmOf(t)); draw(canvas.width); }
+{ const q = parseFloat(new URLSearchParams(location.search).get('t')); if (q > 0) waiting = clamp(q + FILM_START, FILM_START, FILM_END - 0.1); }
+window.__st = { renderer, canvas, setAt, draw, bodies, weaver, endless, still, speedAt, posAt, timeOf, scoreOf, filmOf, at, CL, pulse, cueRow: () => cueRow, eventsBetween, renderAudio, writeFrames, seek, filmT, SC, U, hold: (v) => { hold = v; }, ctx: () => ctx, MATS };
+$('begin').disabled = false; $('begin').textContent = 'Begin'; window.__film={scenes:SC.map((s)=>[s.t0,`${s.no} ${s.name}`]),seek,time:filmT,ready:()=>$('start').hidden};
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>

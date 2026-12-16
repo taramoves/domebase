@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gertrud Grunow's Colour-Sound Circle</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#ccc}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+  #dome{width:min(100vw,100vh);height:min(100vw,100vh);display:block}
+  #dome{position:relative}
+  .under{position:absolute;inset:0;margin:auto;width:min(100vw,100vh)!important;height:min(100vw,100vh)!important}
+  :fullscreen #dome{cursor:none}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(0,0,0,.82);z-index:5;text-align:center}
+  #start h1{font:300 28px/1.2 Georgia,serif;color:#eee;margin:0;letter-spacing:.04em}
+  #start p{margin:0;color:#888;max-width:440px}
+  button,select,input{font:inherit;color:#ddd;background:#1b1b1b;border:1px solid #444;border-radius:4px;padding:3px 7px}
+  button:hover{background:#2a2a2a}
+  #begin{font-size:16px;padding:10px 26px;border-color:#888}
+  #panel{position:fixed;top:10px;right:10px;width:290px;max-height:calc(100vh - 20px);overflow:auto;background:rgba(12,12,12,.9);border:1px solid #333;border-radius:8px;padding:10px 12px;z-index:6}
+  #panel.hidden{display:none}
+  #closePanel{position:sticky;top:0;float:right;font-size:18px;line-height:1;padding:4px 10px;margin:-4px -6px 0 0;z-index:1}
+  #menuBtn{position:fixed;top:10px;right:10px;z-index:6;font-size:18px;padding:6px 11px;opacity:.5;display:none}
+  #panel.hidden ~ #menuBtn{display:block}
+  :fullscreen #menuBtn{opacity:.12}
+  #menuBtn:hover{opacity:1}
+  #panel h2{font-size:12px;margin:10px 0 5px;color:#fff;font-weight:600;border-top:1px solid #2a2a2a;padding-top:8px}
+  #panel h2:first-child{border:0;margin-top:0;padding-top:0}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+  .row label{display:flex;gap:4px;align-items:center}
+  #tc{font-size:15px;color:#fff}
+  #scrub{width:100%}
+  .scenes button{padding:2px 6px}
+  .sceneHead{width:100%;text-align:left}
+  .scenes button.on,.sceneHead.on{border-color:#ddd;color:#fff}
+  #status{color:#8a8;white-space:pre-wrap}
+  #status.warn{color:#da6}
+  .muted{color:#777}
+  kbd{background:#222;border:1px solid #444;border-radius:3px;padding:0 3px}
+</style>
+<style>
+  /* the two buttons every film shares, in the look of domebase's corner; they, the guides and the pointer go away while nobody moves the mouse */
+  #corner{position:fixed;right:0;top:0;z-index:9;font:400 14px/1.45 Arial,Helvetica,"Liberation Sans",sans-serif;transition:opacity .35s}
+  #corner .bar{display:flex;justify-content:flex-end}
+  #corner a,#corner button{all:unset;box-sizing:border-box;cursor:pointer;color:#fff;background:#000}
+  #corner .bar>*{padding:8px 14px;border-left:2px solid #fff;border-bottom:2px solid #fff;font-weight:700}
+  #corner a[hidden]{display:none}
+  #corner a:hover,#corner button:hover,#corner button.on{background:#fff;color:#000}
+  #corner a:focus-visible,#corner button:focus-visible{outline:2px solid #fff;outline-offset:-5px}
+  #sceneMenu{width:min(290px,100vw);margin-left:auto;max-height:calc(100vh - 40px);overflow:auto;background:#000;border-left:2px solid #fff;border-bottom:2px solid #fff;box-sizing:border-box}
+  #sceneMenu[hidden]{display:none}
+  #sceneMenu button{display:block;width:100%;padding:6px 14px}
+  #sceneMenu .settings{border-top:1px solid #666;color:#bbb}
+  body.idle #corner{opacity:0;pointer-events:none}
+  body.idle,body.idle #stage *{cursor:none!important}
+  body:not(.idle) #stage *{cursor:auto!important}
+  #menuBtn{display:none!important}
+  #panel{top:46px!important;max-height:calc(100vh - 56px)!important;box-sizing:border-box}
+  #start{background:#000!important}
+  #start h1{padding:0 20px}
+  #begin:disabled{opacity:.35}
+</style>
+<script>
+/* Each film sets window.__film = {scenes: [[seconds, name], …], seek(t), time()}. Here: the corner, the scene menu and the hiding. */
+(()=>{
+  const $=id=>document.getElementById(id),started=()=>$('start').style.display==='none';
+  window.__guides=()=>started()&&!document.body.classList.contains('idle');
+  let timer=0,x=-1,y=-1;
+  const busy=()=>!started()||!$('sceneMenu').hidden||!$('panel').classList.contains('hidden');
+  const wake=()=>{document.body.classList.remove('idle');clearTimeout(timer);timer=setTimeout(rest,2500);};
+  const rest=()=>{if(busy())timer=setTimeout(rest,1000);else document.body.classList.add('idle');};
+  addEventListener('pointermove',e=>{if(e.clientX===x&&e.clientY===y)return;x=e.clientX;y=e.clientY;wake();},true);
+  addEventListener('pointerdown',e=>{wake();if(!$('sceneMenu').hidden&&!$('corner').contains(e.target))toggle(false);},true);
+  function toggle(open){
+    const m=$('sceneMenu');m.hidden=!open;$('scenesBtn').classList.toggle('on',open);$('scenesBtn').setAttribute('aria-expanded',open);if(!open)return;
+    $('panel').classList.add('hidden');m.textContent='';const F=window.__film;
+    if(F){const t=F.time(),now=F.scenes.reduce((a,s,i)=>t>=s[0]-.4?i:a,-1);
+      F.scenes.forEach(([at,name],i)=>{const b=document.createElement('button');b.textContent=name;b.className=started()&&i===now?'on':'';b.onclick=()=>go(at);m.append(b);});}
+    const s=document.createElement('button');s.textContent='Settings';s.className='settings';s.onclick=()=>{toggle(false);$('panel').classList.remove('hidden');};m.append(s);
+  }
+  async function go(at){
+    if(!started()){if($('begin').disabled)return;window.__film.seek(at);$('begin').click();while(!started()||!window.__film.ready())await new Promise(r=>setTimeout(r,30));}
+    toggle(false);window.__film.seek(at);wake();
+  }
+  addEventListener('DOMContentLoaded',()=>{
+    $('panel').classList.add('hidden');if(location.protocol==='file:')$('backBtn').hidden=true;      // opened as a file there is no menu to go back to
+    $('scenesBtn').onclick=()=>toggle($('sceneMenu').hidden);
+    $('corner').addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);if(e.key==='Enter'||e.key===' ')e.stopPropagation();});
+    wake();
+  });
+})();
+</script>
+</head>
+<body>
+<div id="stage"><canvas id="dome" width="2048" height="2048"></canvas></div>
+
+<div id="start">
+  <h1>Gertrud Grunow's Colour-Sound Circle</h1>
+  <button id="begin" disabled>Begin</button>
+</div>
+
+<div id="panel">
+  <button id="closePanel" title="Hide panel (Esc or `)">×</button>
+  <h2>Transport</h2>
+  <div class="row"><span id="tc">00:00.0</span> <span id="sceneName" class="muted">not started</span></div>
+  <input id="scrub" type="range" min="0" max="100" step="0.1" value="0">
+  <div class="row"><button id="restart">⏮</button><button id="play">▶︎ / ❚❚</button><button id="fs">Fullscreen</button></div>
+  <div id="scenes"></div>
+
+  <h2>Audio output</h2>
+  <div class="row"><select id="mode">
+    <option value="stereo">Device · stereo fold-down</option>
+    <option value="multi">Device · 12 discrete channels</option>
+    <option value="ndi">NDI · 12 channels (via bridge)</option>
+  </select></div>
+  <div class="row"><select id="sink" style="max-width:200px"><option value="">Default output</option></select><button id="names" title="Ask for device names">names</button></div>
+  <div class="row">NDI bridge <input id="ndiUrl" style="width:150px"></div>
+  <div class="row"><label><input type="checkbox" id="ndiMon"> monitor stereo locally</label></div>
+  <div class="row"><label><input type="checkbox" id="ndiVid"> also send video over NDI</label></div>
+  <div class="row">Volume <input id="vol" type="range" min="0" max="1.5" step="0.01" value="0.9"></div>
+  <div id="status">—</div>
+
+  <h2>Picture</h2>
+  <div class="row">Domemaster <select id="res"><option>1024</option><option selected>2048</option><option>3072</option><option>4096</option></select> px</div>
+  <div class="row"><label><input type="checkbox" id="autoRes" checked> lower it live when playback is slow</label> <span id="liveRes" class="muted"></span></div>
+  <div class="row"><label><input type="checkbox" id="guides" checked> guides (while the mouse moves, not in fullscreen)</label></div>
+  <div class="row"><label><input type="checkbox" id="spk"> speaker meters</label></div>
+
+  <h2>Render out</h2>
+  <div class="row">Range <select id="rRange"><option value="">whole film</option></select></div>
+  <div class="row">Frames at <select id="fps"><option>24</option><option selected>30</option><option>60</option></select> fps <button id="rFrames">PNG frames…</button></div>
+  <div class="row"><button id="rAudio">12-channel WAV</button><button id="rStereo">stereo WAV</button></div>
+  <div id="rStatus" class="muted">Frames use the Domemaster size above.</div>
+
+  <h2>Interaction</h2>
+  <div class="row"><label><input type="checkbox" id="inter"> letters play notes</label></div>
+  <div class="row">Keymap <select id="keymap"><option value="alphabet">alphabet (A=C, B=C♯ … wraps)</option><option value="piano">piano (A W S E D F T G Y H U J)</option></select></div>
+  <div class="row"><label><input type="checkbox" id="hold"> hold in free play until <kbd>→</kbd></label></div>
+
+  <h2>Keys</h2>
+  <div class="muted"><kbd>Space</kbd> play/pause · <kbd>Enter</kbd> fullscreen · <kbd>`</kbd> panel · <kbd>←</kbd><kbd>→</kbd> parts · letters play notes · <kbd>Home</kbd> restart · <kbd>1</kbd> interaction · <kbd>2</kbd> hold · <kbd>3</kbd> meters · <kbd>4</kbd> guides</div>
+</div>
+
+<nav id="corner"><div class="bar"><a id="backBtn" href="../../">back</a><button id="scenesBtn" aria-expanded="false">scenes</button></div><div id="sceneMenu" hidden></div></nav>
+<button id="menuBtn" title="Show panel (`)">☰</button>
+
+<script>
+'use strict';
+/* This film is one scene of the joined film of five; the other names are left over from there. */
+const ORDER=['grunow'];
+const TITLES={albers:'Albers · Interaction of Colour',itten:'Itten · Contrasts',grunow:'Grunow · Farbe Ton',stolzl:'Stölzl · The weave writes itself',schlemmer:'Schlemmer · Das Triadische Ballett'};
+const ITTEN_Y=.45;      // centre of Itten's main area: 0 = zenith (top of the dome), 1 = horizon at the front
+const HANDOVER_R=.1;    // the one white circle at the zenith that Albers leaves and Itten takes over
+/* Stölzl and Schlemmer are 3D and written as modules of their own, at the end of this file. Each keeps its own clock, from start to end.
+   Stölzl begins with Itten's last white point, which becomes the shuttle; Schlemmer begins all white. */
+const WEAVE={start:0,end:0,api:null,scenes:[]};   // here only the paper the picture is printed on
+const LATER={stolzl:WEAVE};
+function laterReady(failed){
+  const b=document.getElementById('begin');if(!b.disabled||!failed&&!WEAVE.api)return;
+  for(const f in LATER){const m=LATER[f];if(m.api&&m.api.canvas){m.canvas=m.api.canvas;m.canvas.className='under';m.canvas.style.visibility='hidden';document.getElementById('stage').prepend(m.canvas);}}
+  b.disabled=false;b.textContent='Begin';
+  if(failed)status('The paper look could not be set up (three.js needs internet). Reload to try again.',true);
+}
+const SECT={};          // film seconds of each scene: {t0,t1}
+let SCENES=[];          // parts: [key, "2.3 Name", film]
+function addChapter(film,key,name){const s=ORDER.indexOf(film)+1,c=SCENES.filter(x=>x[2]===film).length+1;SCENES.push([key,`${c} ${name}`,film]);}
+const filmAt=t=>{let f=ORDER[0];for(const k of ORDER)if(t>=SECT[k].t0)f=k;return f;};
+/* =====================================================================
+   CONFIG — everything a venue or a later edit might change lives here
+   ===================================================================== */
+const CONFIG = {
+  resolution: 2048,          // domemaster canvas size (square)
+  textureSize: 1024,         // painted circle texture size
+  domeColor: '#000000',      // the large black circle
+  baseFreq: 261.63,          // C4 = white
+  voiceLevel: 0.22,
+  fieldLevel: 0.3,          // loudness of the colour-field scenes
+  weaveLevel: 1.8,          // loudness of the Stölzl scene
+  organLevel: 0.5,          // loudness of the organ in the Schlemmer scene
+  fieldTempo: 1,            // stretch or squeeze the Albers and Itten films
+  masterVolume: 0.9,
+  latencyHint: 'interactive',
+  sampleRate: 48000,
+
+  // geometry, in dome units (1 = horizon). Angle 0 = front = bottom of domemaster.
+  centerRadius: 0.2,         // circle size when alone at the zenith
+  ringRadius: 0.6,           // where the 12 circles sit as a wheel
+  ringCircleRadius: 0.12,
+  ringRotationDeg: 0,        // rotate the whole wheel
+  ringDirection: 1,          // 1 = chromatic runs clockwise on the image (as in Grunow's sheet)
+
+  // 12 speakers, degrees clockwise on the image from front. Channel i = speakers[i].
+  // Default: one speaker under each note, so C = ch1 (front), C♯ = ch2 (front-left) … B = ch12.
+  speakers: [0,30,60,90,120,150,180,210,240,270,300,330],
+  focus: 16,                 // how tightly a circle on the ring sits in its own speaker
+  stereoWidth: 0.9,
+
+  ndi: { url: 'ws://127.0.0.1:9870', block: 1024, video: false, videoSize: 1024, videoFps: 30, monitor: true },
+
+  interaction: true,         // letters play Grunow's notes
+  keymap: 'alphabet',
+  hold: false,
+
+  seed: 1919,
+  halo: true,
+  loop: false,
+};
+
+/* Grunow's circle: white at the bottom = C, chromatic clockwise. Hex values sampled from the sheet,
+   corrected for the yellowed paper. */
+const NOTES = [
+  { name:'C',  colour:'white',       hex:'#efe7d6' },
+  { name:'C♯', colour:'red-brown',   hex:'#5e2616' },
+  { name:'D',  colour:'blue',        hex:'#4f86ad' },
+  { name:'D♯', colour:'dusky rose',  hex:'#9c4b4f' },
+  { name:'E',  colour:'turquoise',   hex:'#8fb7a8' },
+  { name:'F',  colour:'green',       hex:'#3f6d2b' },
+  { name:'F♯', colour:'silver',      hex:'#a7adb0', metal:true },
+  { name:'G',  colour:'red',         hex:'#c8342c' },
+  { name:'G♯', colour:'grey-beige',  hex:'#c9b29c' },
+  { name:'A',  colour:'violet',      hex:'#7d4766' },
+  { name:'A♯', colour:'umber',       hex:'#4b3c26' },
+  { name:'B',  colour:'orange',      hex:'#e0891a' },
+];
+
+/* =====================================================================
+   small helpers
+   ===================================================================== */
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const ease=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;};
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+const D2R=Math.PI/180;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function shuffle(arr,rnd){for(let i=arr.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+function hexToRgb(h){const n=parseInt(h.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255];}
+function rgbToHsl([r,g,b]){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b);let h=0,s=0;const l=(mx+mn)/2;
+  if(mx!==mn){const d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;}return{h,s,l};}
+const rgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+const shade=(c,k)=>c.map(v=>clamp(v+k*255,0,255));
+NOTES.forEach(n=>{n.rgb=hexToRgb(n.hex);n.hsl=rgbToHsl(n.rgb);});
+
+/* dome coordinates: angle clockwise on the image from front (bottom) */
+function polar(angleDeg,r){const a=angleDeg*D2R;return{x:-Math.sin(a)*r,y:Math.cos(a)*r};}
+function ringAngle(n){return CONFIG.ringRotationDeg+n*30*CONFIG.ringDirection;}
+function ringPos(n){return polar(ringAngle(n),CONFIG.ringRadius);}
+
+/* =====================================================================
+   SCORE — a sorted list of note events in film seconds.
+   e = {t, n, a, d, r, lvl, scene}  (attack, hold-until, release; d counts from t)
+   ===================================================================== */
+const S={};            // scene markers
+let SCORE=[];
+function buildScore(begin){
+  const ev=[];let t=begin+1;
+  const add=(t,n,a,d,r,lvl,x={})=>ev.push(Object.assign({t,n,a,d,r,lvl},x));
+  const rnd=mulberry32(CONFIG.seed);
+
+  // 1 · Introduction: each colour alone at the zenith, chromatic from white
+  S.A=t;
+  for(let i=0;i<12;i++){add(t,i,1.6,3.6,2.4,1,{scene:'A'});t+=6.5;}
+  t+=1;
+
+  // 2 · Acceleration: shuffled orders, intervals shrinking
+  S.B=t;
+  let iv=3.2,bag=[];
+  const next=()=>{if(!bag.length)bag=shuffle([...Array(12).keys()],rnd);return bag.pop();};
+  while(iv>0.11){add(t,next(),Math.min(.5,iv*.25),Math.max(.08,iv*1.1),Math.min(1.6,iv*.7),.9,{scene:'B'});t+=iv;iv*=.9;}
+  const flurryEnd=t+5;
+  while(t<flurryEnd){add(t,next(),.01,.1,.25,.7,{scene:'B'});if(rnd()<.5)add(t,next(),.01,.1,.25,.55,{scene:'B'});t+=.11;}
+
+  t+=3;
+
+  // 3 · Melodies: hidden circles flash where they sound
+  S.D=t;
+  const mel=(seq,lvl=.85)=>{for(const[n,dur]of seq){add(t,n,.03,Math.max(.12,dur*.85),.9,lvl,{scene:'D'});t+=dur;}t+=1.6;};
+  mel([...Array(12).keys()].map(n=>[n,.38]).concat([...Array(12).keys()].reverse().map(n=>[n,.38])));   // around the wheel and back
+  mel([...Array(13).keys()].map(i=>[(i*7)%12,.55]));                                                   // circle of fifths
+  mel([0,6,1,7,2,8,3,9,4,10,5,11].map(n=>[n,.42]));                                                    // tritone pendulum across the dome
+  const steps=[-7,-5,-2,-1,1,2,5,7],durs=[.5,.25,.25,.75,1,.5];
+  const walk=[];let n=0;for(let i=0;i<24;i++){walk.push([n,durs[Math.floor(rnd()*durs.length)]]);n=(n+steps[Math.floor(rnd()*steps.length)]+12)%12;}
+  mel(walk);                                                                                          // chorale
+  const t0=t;mel(walk,.7);const t1=t;t=t0+1;mel(walk.map(([n,d])=>[(n+7)%12,d]),.55);t=Math.max(t,t1); // canon at the fifth
+  S.wheel=t;for(let i=0;i<12;i++){add(t,i,.15,.7,3.5,.75,{scene:'D'});t+=.7;}t+=1.5;                     // the whole wheel gathers from white, and stays lit into Albers
+  for(const n of[0,7,2,9])add(t-1.5,n,2.5,6.5,3.5,.3,{scene:'D'});                                      // a soft chord of fifths carries over into Albers
+  S.free=t;t+=5;S.freeEnd=t;                                                                           // the wheel rests: free play on top of it
+  S.end=t;
+
+  addChapter('grunow','A','Introduction');addChapter('grunow','B','Acceleration');addChapter('grunow','D','Melodies');
+  SCORE.push(...ev);
+  return t;
+}
+function sceneAt(t){let s=null;for(const[k,name]of SCENES)if(t>=S[k]-1e-6)s=name;if(t>=S.free&&t<S.freeEnd)s='4 Free play';if(t>=S.end)s='end';return s||'pre-roll';}
+
+/* envelope 0..1 at u seconds after onset */
+function env(e,u){const a=Math.min(e.a,e.d);if(u<0)return 0;if(u<a)return u/a;if(u<e.d)return 1;if(u<e.d+e.r)return 1-(u-e.d)/e.r;return 0;}
+
+/* the lit wheel: how strongly each painted circle shows. It gathers at the end of Grunow and
+   hands over to Albers, whose flat circles lie exactly under it while the paint fades away. */
+function wheelAlpha(n,t){
+  const a=SECT.albers?.t0;
+  if(filmAt(t)==='grunow')return clamp((t-S.wheel-n*.7)/.15);
+  return filmAt(t)==='albers'?1-smooth(a+.3,a+3.8,t):0;
+}
+/* where an event's circle is, and how big, at film time t */
+function placeOf(e,t){
+  if(e.live){
+    const inCentre=filmAt(t)==='grunow'&&t<S.D;const p=inCentre?{x:0,y:0}:ringPos(e.n);
+    return{x:p.x,y:p.y,R:inCentre?CONFIG.centerRadius:CONFIG.ringCircleRadius*(wheelAlpha(e.n,t)>0?1.18:1),blend:1};   // on the lit wheel a played circle swells
+  }
+  switch(e.scene){
+    case'A':case'B':return{x:0,y:0,R:CONFIG.centerRadius,blend:1};
+    case'D':{const p=ringPos(e.n);return{x:p.x,y:p.y,R:CONFIG.ringCircleRadius,blend:1};}
+  }
+  return{x:0,y:0,R:CONFIG.centerRadius,blend:1};
+}
+
+/* =====================================================================
+   FIELD — the Albers and Itten films. A small set of layers, each one circular shape:
+   an annular sector (disc, ring, half, wedge, arc, line, dot) that can repeat
+   around the zenith. Keyframes set layer states; everything between them is
+   interpolated (shape, size, position, colour in OKLab, pitch), so shapes
+   grow into other shapes and colours shift instead of fading on and off.
+   A layer set to null collapses in place; a layer's first appearance grows
+   out of nothing at its first position.
+   ===================================================================== */
+const srgb2lin=c=>{c/=255;return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);};
+const lin2srgb=c=>{c=c<=.0031308?12.92*c:1.055*Math.pow(Math.max(c,0),1/2.4)-.055;return clamp(c)*255;};
+function rgb2lab([r,g,b]){r=srgb2lin(r);g=srgb2lin(g);b=srgb2lin(b);
+  const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),q=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+  return[.2104542553*l+.793617785*m-.0040720468*q,1.9779984951*l-2.428592205*m+.4505937099*q,.0259040371*l+.7827717662*m-.808675766*q];}
+function lab2rgb([L,a,b]){const l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,q=(L-.0894841775*a-1.291485548*b)**3;
+  return[lin2srgb(4.0767416621*l-3.3077115913*m+.2309699292*q),lin2srgb(-1.2684380046*l+2.6097574011*m-.3413193965*q),lin2srgb(-.0041960863*l-.7034186147*m+1.707614701*q)];}
+NOTES.forEach(n=>n.lab=rgb2lab(n.rgb));
+
+const FIELD_ORDER=['gL','gR','c0','c1','c2','c3','c4','c5','c6','c7','c8','c9','c10','c11','ring5','ring4','L','R','ring2','core','sqL','sqR','gridL','gridR'];
+for(let i=0;i<18;i++)FIELD_ORDER.push('T'+i,'U'+i);             // the transparent sheets, in pairs
+const FIELD_SILENT=new Set(['gL','gR',...FIELD_ORDER.filter(id=>id[0]==='U'||/^T1[2-7]$/.test(id))]);
+const FIELD_VOICED=FIELD_ORDER.filter(id=>!FIELD_SILENT.has(id));
+const LDEF={pr:0,pa:0,r0:0,r1:0,a0:0,a1:360,rot:0,count:1,spread:360,col:'#000000',alpha:1,soft:0,rough:0,shade:0,mul:0,scr:0,snd:1,dm:1,poly:0,sides:4,grid:0,cols:3,gap:.15};
+const NUMK=['pr','pa','r0','r1','a0','a1','rot','spread','alpha','soft','rough','shade','mul','scr','snd','dm','poly','grid','gap','pitch'];
+/* dm 1 = the shape keeps its true form on the curved dome, 0 = laid out flat on the domemaster (needed where squares must join without gaps).
+   poly 0 = circle, 1 = regular polygon of `sides` (change sides only while poly is 0); grid 0 = copies around the zenith, 1 = a cols-wide grid */
+function polyF(l,a){if(l.poly<.001)return 1;const n=l.sides,seg=360/n,x=((a-l.rot)%seg+seg)%seg-seg/2;return lerp(1,Math.cos(Math.PI/n)/Math.cos(x*D2R),l.poly);}
+function copyRot(l,k){return(1-l.grid)*k*l.spread/l.count;}   // copies around the zenith turn with their position
+function copyPos(l,k){const ring=polar(l.pa+k*l.spread/l.count,l.pr);if(l.grid<.001)return ring;
+  const c=polar(l.pa,l.pr),rows=Math.ceil(l.count/l.cols),gx=c.x+((k%l.cols)-(l.cols-1)/2)*l.gap,gy=c.y+(Math.floor(k/l.cols)-(rows-1)/2)*l.gap;
+  return{x:lerp(ring.x,gx,l.grid),y:lerp(ring.y,gy,l.grid)};}
+
+function fieldKeyframes(){
+  const PAPER='#ebe7da',BLACK='#000000',YEL='#e9c33b',BLU='#3f68b5',GRAY='#8b8a86';
+  const REDS=['#c42a14','#e0421f','#e85c44','#ea8270','#efb9ab'];   // deep core → pale outside
+  const RN=7,G=NOTES[RN].hex,cr=CONFIG.ringCircleRadius*.974;   // just inside Grunow's painted circles, which lie on top at first
+  const cpos=n=>({pr:CONFIG.ringRadius,pa:ringAngle(n)});
+  const kf=[];let clock=0,flow=false;   // flow: shapes glide through a formation instead of stopping in it
+  const go=(dur,hold,set,name)=>{clock+=dur;kf.push({at:clock,hold,set,name,flow});clock+=hold;};   // move for `dur`, then rest for `hold`
+  let s;
+
+  // the wheel is already there, left over from Grunow; everything that follows grows out of its red circle
+  s={gL:{r1:1.02,a0:0,a1:180,col:BLACK},gR:{r1:1.02,a0:180,a1:360,col:BLACK}};
+  for(let n=0;n<12;n++)if(n!==RN)s['c'+n]={...cpos(n),r1:cr,col:NOTES[n].hex};
+  s.core={...cpos(RN),r1:cr,col:G};
+  for(const id of['ring2','ring4','ring5'])s[id]={...cpos(RN),r0:cr,r1:cr,col:G};
+  s.L={...cpos(RN),r0:cr,r1:cr,a0:0,a1:180,col:G};s.R={...cpos(RN),r0:cr,r1:cr,a0:180,a1:360,col:G};
+  go(0,5,s,'The wheel');
+  // the red circle grows from its place to fill the dome; the others shrink away; the ground turns to paper
+  s={gL:{col:PAPER},gR:{col:PAPER},core:{pr:0,r1:.2},ring2:{pr:0,r0:.2,r1:.38},L:{pr:0,r0:.38,r1:.56},R:{pr:0,r0:.38,r1:.56},ring4:{pr:0,r0:.56,r1:.74},ring5:{pr:0,r0:.74,r1:.92}};
+  for(let n=0;n<12;n++)if(n!==RN)s['c'+n]=null;
+  for(const id of['core','ring2','ring4','ring5','L','R'])s[id].snd=.5;      // six rings on one pitch add up
+  go(7,2,s,'Graduated reds');
+  go(8,4,{core:{col:REDS[0]},ring2:{col:REDS[1]},L:{col:REDS[2]},R:{col:REDS[2]},ring4:{col:REDS[3]},ring5:{col:REDS[4]}});   // one red becomes a scale of reds…
+  go(6,3,{core:{col:REDS[4]},ring2:{col:REDS[3]},L:{col:REDS[2]},R:{col:REDS[2]},ring4:{col:REDS[1]},ring5:{col:REDS[0]}});   // …and the scale inverts
+
+  // two halves, yellow | blue: a blue square on the yellow, a yellow square on the blue. The reds draw in to the zenith.
+  const SQ={r0:0,r1:.44,poly:1,sides:4,rot:45},GONE={r0:0,r1:0};
+  go(8,8,{gL:{col:YEL},gR:{col:BLU},core:GONE,ring2:GONE,ring4:GONE,ring5:GONE,L:GONE,R:GONE,
+    sqL:{...SQ,pr:.47,pa:90,col:BLU},sqR:{...SQ,pr:.47,pa:270,col:YEL}},'Yellow and blue');
+
+  // grids: one and the same grey in both squares. Only the colours around it change.
+  const GR={r1:.07,count:9,cols:3,grid:1,gap:.19,poly:1,sides:4,rot:45,col:GRAY};
+  go(5,5,{gridL:{...GR,pr:.47,pa:90},gridR:{...GR,pr:.47,pa:270}},'Grids');
+  const around=(gl,wl,gr,wr)=>({gL:{col:gl},sqL:{col:wl},gR:{col:gr},sqR:{col:wr}});
+  go(4,5,around('#7a1f18','#cf3f2a','#1f4d38','#3f9a68'));      // red | green
+  go(4,5,around('#3a3a3a','#0f0f0f','#cfcabd','#f6f2e6'));      // black | white
+  go(4,5,around('#e6a3b4','#f3c9d2','#14505c','#0c343f'));      // pale pink | deep teal
+  go(4,5,around('#f2c14a','#ea8526','#8f7fc0','#49357c'));      // orange | violet
+  // the squares dissolve into their grounds, the grids slide together, their squares close up: one grey
+  go(4,1,{gL:{col:'#ea8526'},gR:{col:'#49357c'}});
+  go(6,3,{gridL:{pr:.285,dm:0},gridR:{pr:.285,dm:0}});
+  go(4,5,{gridL:{r1:.1365},gridR:{r1:.1365},sqL:GONE,sqR:GONE});
+  go(4,2,{gL:{col:PAPER},gR:{col:PAPER}});
+
+  // transparency: the 18 grey squares split into 18 pairs of translucent sheets, every one a different mixture
+  const unwrap={};
+  const put=(id,x,y)=>{let pa=Math.atan2(-x,y)/D2R;const o=unwrap[id];if(o!==undefined)pa+=360*Math.round((o-pa)/360);unwrap[id]=pa;return{pr:Math.hypot(x,y),pa};};
+  const cells=[];for(const sx of[-.285,.285])for(let k=0;k<9;k++)cells.push({x:sx+((k%3)-1)*.19,y:(Math.floor(k/3)-1)*.19});
+  cells.forEach((c,i)=>{c.i=i;c.a=((Math.atan2(-c.x,c.y)/D2R)+360)%360;c.inner=Math.abs(c.x)<.1;});
+  const inner=cells.filter(c=>c.inner).sort((a,b)=>a.a-b.a),outer=cells.filter(c=>!c.inner).sort((a,b)=>a.a-b.a);
+  inner.forEach((c,k)=>{c.sa=30+k*60;c.sr=.31;c.rank=k;});outer.forEach((c,k)=>{c.sa=15+k*30;c.sr=.73;c.rank=6+k;});
+  s={gridL:GONE,gridR:GONE};
+  for(const c of cells)for(const id of['T'+c.i,'U'+c.i])s[id]={...put(id,c.x,c.y),r0:0,r1:.1365,poly:1,sides:4,rot:45,col:GRAY,dm:0};
+  go(.001,0,s,'Transparency');
+  const pairs=(slotTurn,off,offTurn,r,look)=>{const o={};
+    for(const c of cells){const p=polar(c.sa+slotTurn,c.sr),d=polar(c.sa+slotTurn+offTurn,off),L=look(c.rank);
+      o['T'+c.i]={...put('T'+c.i,p.x-d.x,p.y-d.y),r1:r,dm:1,...L[0]};o['U'+c.i]={...put('U'+c.i,p.x+d.x,p.y+d.y),r1:r,dm:1,...L[1]};}
+    return o;};
+  // inner six: one yellow and one blue, from nearly clear to nearly opaque. Outer twelve: other pairs, other degrees.
+  const P1=[['#d8432a','#2e8a6e'],['#f08a24','#5a4fa0'],['#e65a8c','#f2c230'],['#1e7fb8','#f0653a'],['#7bb241','#b03a7c'],['#f5d547','#d13b3b'],
+            ['#24a3a0','#e2502e'],['#8c5bb5','#9cc93c'],['#274b9f','#f29fb0'],['#e9b429','#287d4f'],['#c93056','#4fb0d8'],['#2f2f5e','#f4b04a']];
+  const deg=[.45,.8,.25,.6,.9,.35,.7,.2,.55,.85,.4,.65];
+  flow=true;
+  go(10,0,pairs(0,.066,90,.118,k=>k<6?[{poly:0,rot:0,alpha:1,col:YEL},{poly:0,rot:0,alpha:(k+.6)/6.4,col:BLU}]
+    :[{poly:0,rot:0,alpha:1,col:P1[k-6][0]},{poly:0,rot:0,alpha:deg[k-6],col:P1[k-6][1]}]));
+  // the order flips (the other sheet now seems on top), half of them multiply like glass
+  go(14,0,pairs(60,.07,200,.118,k=>{const q=P1[(k*5+3)%12],m=k%2;
+    return[{poly:0,alpha:m?1:.95-.05*(k%6),col:q[1]},{poly:0,alpha:m?1:.3+.1*(k%6),mul:m,col:q[0]}];}));
+  // circles become squares, turned against each other, overlapping more deeply
+  go(14,0,pairs(90,.045,290,.15,k=>{const q=P1[(k*7+1)%12],m=(k%3)===0?1:0;
+    return[{poly:1,sides:4,rot:45+k*20,alpha:.55+.4*((k*5%7)/6),col:q[0]},{poly:1,sides:4,rot:80+k*20,alpha:m?1:.25+.6*((k*3%7)/6),mul:m,col:q[1]}];}));
+  // the sheets grow until all 36 lie over one another: transparency of transparency
+  const rnd=mulberry32(1963),big=[];for(let i=0;i<36;i++)big.push({a:360*((i*.381966)%1),r:.78*Math.sqrt((i+.5)/36),R:.2+.2*rnd(),al:.25+.5*rnd(),t:rnd()});
+  const sheets=(turn,ex)=>{const o={};for(let i=0;i<18;i++)for(const[j,h]of[[0,'T'],[1,'U']]){const b=big[i*2+j],id=h+i,p=polar(b.a+turn*(j?1:-1)*(.5+b.t*.5),b.r);
+    o[id]={...put(id,p.x,p.y),r1:b.R,rot:45+360*b.t,alpha:b.al,mul:0,snd:.3,...(ex?ex(b,i,j):{})};}return o;};
+  go(14,0,sheets(0));
+  go(13,0,sheets(80,(b,i,j)=>({poly:0,col:P1[(i+j*5)%12][j]})));
+  // the ground goes dark and paper turns to light: the same overlaps now add up instead of covering
+  go(13,0,{gL:{col:BLACK},gR:{col:BLACK},...sheets(130,b=>({poly:0,scr:1,alpha:.3+.3*b.t}))});
+  go(11,0,sheets(210,(b,i,j)=>({poly:0,scr:1,alpha:.25+.45*(1-b.t),r1:b.R*.8,col:P1[(i*5+j*3+2)%12][j]})));
+  // all the circles shrink and fall together into one white circle in the middle. It stays on for Itten.
+  s={};for(let i=0;i<18;i++)for(const h of['T','U'])s[h+i]={pr:0,r1:HANDOVER_R,alpha:1,scr:0,col:'#f4f1ea'};
+  flow=false;
+  go(12,3,s);
+  return kf;
+}
+
+function areaOf(s){return s.count*Math.max(0,s.r1*s.r1-s.r0*s.r0)*Math.PI*Math.min(360,Math.max(0,s.a1-s.a0))/360*(1-.36*s.poly);}
+function pitchOf(s){                         // nearest Grunow colour gives the note; size gives the octave
+  let best=0,bd=1e9;for(let n=0;n<12;n++){const d=NOTES[n].lab,e=(d[0]-s.lab[0])**2+(d[1]-s.lab[1])**2+(d[2]-s.lab[2])**2;if(e<bd){bd=e;best=n;}}
+  const a=areaOf(s)/s.count;return best+(a>.45?-12:a<.004?12:0);
+}
+let FIELD=[];
+function buildField(t0){
+  const raw=fieldKeyframes(),cur={},out=[];
+  for(const k of raw){
+    for(const[id,v]of Object.entries(k.set)){
+      if(v===null){if(cur[id])cur[id]={...cur[id],r1:cur[id].r0};}
+      else cur[id]={...LDEF,...(cur[id]||{}),...v};
+    }
+    const st={};for(const id in cur)st[id]={...cur[id]};
+    out.push({at:t0+k.at*CONFIG.fieldTempo,hold:k.hold*CONFIG.fieldTempo,flow:k.flow,st});
+  }
+  for(const id of FIELD_ORDER){                // first appearance grows out of nothing
+    const f=out.findIndex(k=>k.st[id]);if(f<0)continue;
+    const c={...out[f].st[id],r1:out[f].st[id].r0};for(let i=0;i<f;i++)out[i].st[id]=c;
+  }
+  for(const k of out)for(const id in k.st){const l=k.st[id];l.lab=rgb2lab(hexToRgb(l.col));}
+  for(const k of out)for(const id in k.st){const l=k.st[id];l.pitch=areaOf(l)>1e-6?pitchOf(l):null;}
+  for(const id of FIELD_ORDER){                // a collapsed state keeps the pitch of its neighbour, so nothing jumps
+    let last=null;for(const k of out){const l=k.st[id];if(!l)continue;if(l.pitch===null)l.pitch=last;else last=l.pitch;}
+    let next=null;for(let i=out.length-1;i>=0;i--){const l=out[i].st[id];if(!l)continue;if(l.pitch===null)l.pitch=next??0;else next=l.pitch;}
+  }
+  FIELD=out;
+  raw.forEach((k,i)=>{if(k.name){S['k'+i]=out[i].at;addChapter('albers','k'+i,k.name);}});
+  const last=out[out.length-1];return last.at+last.hold;
+}
+/* position and turn on a smooth curve through the formations: a shape slows towards each one (GLIDE < 1) but passes through it still moving */
+const GLIDE=.65;
+function glide(K,i,id,k,v){
+  const val=j=>K[j].st[id][k],dt=K[i+1].at-K[i].at-K[i].hold;
+  const vel=j=>K[j].flow?GLIDE*(val(j+1)-val(j-1))/(K[j+1].at-K[j-1].at-K[j-1].hold):0;
+  const v2=v*v,v3=v2*v;
+  return(2*v3-3*v2+1)*val(i)+(v3-2*v2+v)*dt*vel(i)+(3*v2-2*v3)*val(i+1)+(v3-v2)*dt*vel(i+1);
+}
+function fieldAt(t){
+  const K=FIELD;if(!K.length)return{};if(t<=K[0].at)return K[0].st;
+  let i=K.length-1;for(let j=0;j<K.length-1;j++)if(t<K[j+1].at){i=j;break;}
+  const a=K[i];if(i===K.length-1||t<=a.at+a.hold)return a.st;
+  const b=K[i+1],v=(t-a.at-a.hold)/(b.at-a.at-a.hold),gliding=a.flow||b.flow,u=gliding?smooth(0,1,v):ease(v),o={};
+  for(const id of FIELD_ORDER){const x=a.st[id],y=b.st[id];if(!x||!y)continue;
+    const l={count:y.count,cols:y.cols,sides:y.sides,col:y.col};for(const k of NUMK)l[k]=lerp(x[k],y[k],u);
+    if(gliding)for(const k of['pr','pa','rot'])l[k]=glide(K,i,id,k,v);
+    l.lab=[lerp(x.lab[0],y.lab[0],u),lerp(x.lab[1],y.lab[1],u),lerp(x.lab[2],y.lab[2],u)];o[id]=l;}
+  return o;
+}
+
+/* drawing */
+const GRAIN_DARK=.053;   // how much the old paper grain darkened on average
+function layerPath(l,cx,cy,seed,cr=0){
+  const W=canvas.width,S2=W/2,span=Math.min(360,l.a1-l.a0),full=span>=359.9,steps=Math.max(12,Math.ceil(span*(l.rough>0||l.poly>0?1.5:.5)*(1+l.r1)));
+  const jit=a=>l.rough?1+l.rough*(.035*Math.sin(a*.227+seed)+.025*Math.sin(a*.506+seed*2)+.015*Math.sin(a*1.24+seed*3)):1;
+  const C=l.grid>.5?polar(l.pa,l.pr):{x:cx,y:cy},map=sphMap(C.x,C.y);
+  const dome=q=>{const x=cx+q.x,y=cy+q.y;if(l.dm<.001)return{x,y};const m=map(x-C.x,y-C.y);return{x:lerp(x,m.x,l.dm),y:lerp(y,m.y,l.dm)};};
+  g.beginPath();
+  for(let i=0;i<=steps;i++){const a=l.a0+l.rot+cr+span*i/steps,p=dome(polar(a,l.r1*jit(a)*polyF(l,a-cr)));const X=S2+p.x*S2,Y=S2+p.y*S2;i?g.lineTo(X,Y):g.moveTo(X,Y);}
+  if(l.r0>.0005){for(let i=steps;i>=0;i--){const a=l.a0+l.rot+cr+span*i/steps,p=dome(polar(a,l.r0*jit(a+90)*polyF(l,a-cr)));g.lineTo(S2+p.x*S2,S2+p.y*S2);}}
+  else if(!full)g.lineTo(S2+cx*S2,S2+cy*S2);
+  g.closePath();
+}
+function drawLayer(l,id){
+  if(areaOf(l)<1e-7||l.alpha<.002)return;
+  const W=canvas.width,S2=W/2,rgb=lab2rgb(l.lab),fill=`rgb(${rgb[0]|0},${rgb[1]|0},${rgb[2]|0})`,seed=id.length*7.1+id.charCodeAt(0);
+  for(let k=0;k<l.count;k++){
+    const c=copyPos(l,k);
+    layerPath(l,c.x,c.y,seed,copyRot(l,k));
+    if(l.soft>.01)g.filter=`blur(${(l.soft*W*.03).toFixed(1)}px)`;
+    g.fillStyle=fill;
+    const plain=1-l.mul-l.scr;
+    if(plain>.001){g.globalCompositeOperation='source-over';g.globalAlpha=l.alpha*plain;g.fill();}
+    if(l.mul>.001){g.globalCompositeOperation='multiply';g.globalAlpha=l.alpha*l.mul;g.fill();}
+    if(l.scr>.001){g.globalCompositeOperation='screen';g.globalAlpha=l.alpha*l.scr;g.fill();}
+    g.filter='none';
+    if(l.shade>.01||l.rough>.01){
+      g.save();g.clip();g.globalCompositeOperation='source-over';
+      if(l.shade>.01){const R=l.r1*S2,X=S2+c.x*S2,Y=S2+c.y*S2,gr=g.createRadialGradient(X-R*.35,Y-R*.35,R*.05,X,Y,R*1.05);
+        gr.addColorStop(0,`rgba(255,255,255,${.6*l.shade})`);gr.addColorStop(.55,'rgba(0,0,0,0)');gr.addColorStop(1,`rgba(0,0,0,${.6*l.shade})`);
+        g.globalAlpha=l.alpha;g.fillStyle=gr;g.fillRect(X-R*1.2,Y-R*1.2,R*2.4,R*2.4);}
+      if(l.rough>.01){g.globalAlpha=GRAIN_DARK*l.rough*l.alpha;g.fillStyle='#000';g.fillRect(0,0,W,W);}
+      g.restore();
+    }
+  }
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+}
+function drawField(t){
+  const st=fieldAt(t);
+  for(const id of FIELD_ORDER)if(st[id])drawLayer(st[id],id);
+  const W=canvas.width;g.globalAlpha=.55*GRAIN_DARK*(1-smooth(SECT.albers.t1-5,SECT.albers.t1,t));g.fillStyle='#000';g.fillRect(0,0,W,W);   // Itten has no paper grain
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+}
+
+/* sound of a layer: pitch from colour, loudness from area, brightness from lightness and hardness,
+   roughness as amplitude flutter; spatial gains from where the shape actually lies on the dome */
+function fieldParams(l){
+  const a=areaOf(l),h=rgbToHsl(lab2rgb(l.lab)),f=CONFIG.baseFreq*Math.pow(2,l.pitch/12);
+  return{f,lvl:CONFIG.fieldLevel*l.snd*l.alpha*Math.min(1,Math.sqrt(a/(Math.PI*.25))),
+    cut:clamp(f*(1.5+10*h.l)*(1-.85*l.soft),120,14000),saw:.12+.55*h.s,am:l.rough*.85};
+}
+const RAYS=[.08,.22,.36,.5,.64,.78,.92];
+function insideLayer(l,x,y){
+  const stride=Math.max(1,Math.floor(l.count/12)),span=l.a1-l.a0;
+  for(let k=0;k<l.count;k+=stride){const c=copyPos(l,k),cr=copyRot(l,k),dx=x-c.x,dy=y-c.y,rr=Math.hypot(dx,dy),A=Math.atan2(-dx,dy)/D2R-cr,f=polyF(l,A);
+    if(rr<l.r0*f||rr>l.r1*f)continue;if(span>=359.9)return true;let a=(A-l.a0-l.rot)%360;if(a<0)a+=360;if(a<=span)return true;}
+  return false;
+}
+const covT=new Float32Array(12);
+function layerGains(l,out){
+  let sum=0;for(let i=0;i<12;i++){let c=0;for(const r of RAYS){const p=polar(CONFIG.speakers[i],r);if(insideLayer(l,p.x,p.y))c+=r;}out[i]=c;sum+=c;}
+  let cx=0,cy=0;for(let k=0;k<l.count;k++){const c=copyPos(l,k);cx+=c.x;cy+=c.y;}
+  panGains(cx/l.count,cy/l.count,covT);
+  let tot=0;for(let i=0;i<12;i++){out[i]=(sum>0?.85*out[i]/sum:0)+(sum>0?.15:1)*covT[i]*covT[i];tot+=out[i];}
+  for(let i=0;i<12;i++)out[i]=Math.sqrt(out[i]/tot);return out;
+}
+
+/* =====================================================================
+   ITTEN — a point becomes lines, lines become planes, planes become
+   circles and volumes, and everything returns to a point.
+   The film is a list of segments; each is a pure function of its local
+   time u (0..1) returning the state of a few actors. A segment starts
+   exactly where the previous one ended, so every change is a movement,
+   never a cut or a fade. Streaks are drawn by sampling the same function
+   a moment earlier.
+   Actors: 'blob' = rounded rectangle (point, line, plane, square, circle,
+   oval; filled or outlined; soft; shaded as sphere, cube or cylinder) and
+   'curve' = a stroke that morphs between a circle and a straight line
+   (drawn progressively, vibrating, subdividing).
+   ===================================================================== */
+const IW='#f4f1ea',IK='#000000',IG='#9a968f';
+const ITTEN_VOICES=['A','B','V0','V1','V2','V3','V4','V5'];
+let ITTEN=null;
+const LABC={};const labOf=h=>LABC[h]||(LABC[h]=rgb2lab(hexToRgb(h)));
+const lerpLab=(a,b,u)=>[lerp(a[0],b[0],u),lerp(a[1],b[1],u),lerp(a[2],b[2],u)];
+function blob(x,y,w,h,o={}){return Object.assign({type:'blob',x,y,w,h,rot:0,k:1,col:IW,oc:null,alpha:1,fill:1,ow:0,soft:0,vol:0,vt:'sphere',trail:0,tex:0},o);}
+const pt=(x,y,r=.012,o)=>blob(x,y,2*r,2*r,o);
+function curve(o){return Object.assign({type:'curve',cx:0,cy:0,R:.5,a0:0,lx:0,ly:0,len:1,rot:0,m:0,th:.006,prog:1,vib:0,vf:7,sub:0,nseg:8,col:IW,alpha:1,trail:0},o);}
+const NUMA=['x','y','w','h','rot','k','alpha','fill','ow','soft','vol','trail','tex','cx','cy','R','a0','lx','ly','len','m','th','prog','vib','vf','sub','nseg'];
+function vanish(a){return a.type==='curve'?{...a,prog:0}:{...a,w:0,h:0};}
+function mixActor(a,b,u){
+  const o={...b};for(const k of NUMA)if(k in a&&k in b)o[k]=lerp(a[k],b[k],u);
+  o._lab=lerpLab(a._lab||labOf(a.col),b._lab||labOf(b.col),u);
+  o._olab=lerpLab(a._olab||labOf(a.oc||a.col),b._olab||labOf(b.oc||b.col),u);
+  return o;
+}
+function mixState(a,b,u){
+  const o={},ga=a._g||a.g.map(labOf),gb=b._g||b.g.map(labOf);o._g=[lerpLab(ga[0],gb[0],u),lerpLab(ga[1],gb[1],u)];
+  const ids=new Set([...Object.keys(a),...Object.keys(b)].filter(k=>k!=='g'&&k!=='_g'));
+  for(const id of ids){const x=a[id]||vanish(b[id]),y=b[id]||vanish(a[id]);o[id]=mixActor(x,y,u);}
+  return o;
+}
+
+const ITTEN_N=132;     // solids in the full space: twelve colour families of eleven
+/* =====================================================================
+   SPACE — real 3D. World: x = image right, y = up (zenith), z = front; metres; the audience is the camera.
+   Five 90° cameras (front, back, left, right, up) render the scene into five faces of a cube;
+   a fisheye pass then reads the cube by direction: angle from the zenith = distance from the
+   centre of the picture (equidistant, 180°) — a true domemaster.
+   ===================================================================== */
+const V3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul:(a,k)=>[a[0]*k,a[1]*k,a[2]*k],
+  dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len:a=>Math.hypot(a[0],a[1],a[2]),norm:a=>{const n=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/n,a[1]/n,a[2]/n];},
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],mix:(a,b,u)=>[lerp(a[0],b[0],u),lerp(a[1],b[1],u),lerp(a[2],b[2],u)],
+  rot:(v,k,t)=>{const c=Math.cos(t),s=Math.sin(t),d=(k[0]*v[0]+k[1]*v[1]+k[2]*v[2])*(1-c);
+    return[v[0]*c+(k[1]*v[2]-k[2]*v[1])*s+k[0]*d,v[1]*c+(k[2]*v[0]-k[0]*v[2])*s+k[1]*d,v[2]*c+(k[0]*v[1]-k[1]*v[0])*s+k[2]*d];}};
+const HALFPI=Math.PI/2;
+function discToDir(x,y){const r=Math.hypot(x,y);if(r<1e-9)return[0,1,0];const t=r*HALFPI,s=Math.sin(t)/r;return[x*s,Math.cos(t),y*s];}
+function dirToDisc(d){const h=Math.hypot(d[0],d[2]);if(h<1e-9)return{x:0,y:0};const r=Math.atan2(h,d[1])/HALFPI/h;return{x:d[0]*r,y:d[2]*r};}
+/* the plane facing the audience at a place on the dome: image-right, image-down, away from the viewer */
+function frameAt(x,y){const r=Math.hypot(x,y),px=r<1e-9?1:x/r,py=r<1e-9?0:y/r,t=r*HALFPI,c=Math.cos(t),s=Math.sin(t);
+  const er=[px*c,-s,py*c],et=[-py,0,px];
+  return[V3.sub(V3.mul(er,px),V3.mul(et,py)),V3.add(V3.mul(er,py),V3.mul(et,px)),[px*s,c,py*s]];}
+/* flat shape → dome. flatMap: a real flat plate facing the audience, seen by the camera. sphMap: a shape drawn on the dome surface itself (a circle stays a true circle). */
+function flatMap(cx,cy,ref){const[U,V,W]=frameAt(cx,cy),k=Math.tan(ref*HALFPI)/ref;
+  return(u,v)=>{u*=k;v*=k;return dirToDisc([W[0]+U[0]*u+V[0]*v,W[1]+U[1]*u+V[1]*v,W[2]+U[2]*u+V[2]*v]);};}
+function sphMap(cx,cy){if(Math.hypot(cx,cy)<1e-6)return(u,v)=>({x:cx+u,y:cy+v});const[U,V,W]=frameAt(cx,cy);
+  return(u,v)=>{const r=Math.hypot(u,v);if(r<1e-9)return{x:cx,y:cy};const t=r*HALFPI,c=Math.cos(t),s=Math.sin(t)/r,a=u*s,b=v*s;
+    return dirToDisc([W[0]*c+U[0]*a+V[0]*b,W[1]*c+U[1]*a+V[1]*b,W[2]*c+U[2]*a+V[2]*b]);};}
+
+/* a solid in the space. It is also described as it appears on the dome (x, y, w, h), which is what the sound and the notes use. */
+function solid(vt,p,half,M,cam,o){
+  const q=V3.sub(p,cam),d=V3.len(q),P=dirToDisc(q),w=2*Math.atan(Math.max(half[0],half[1])/d)/HALFPI;
+  return blob(P.x,P.y,w,w,{vt,vol:o.lit??1,k:vt==='sphere'?1:0,...o,b3:{vt,p,half,M,cam,lit:o.lit??1}});
+}
+const SPACE=(()=>{
+  let gl=null,cv=null,P=null,F=0,faces,msaa,resolve=[],shadowTex,shadowFb,inst,meshes={},failed=false;
+  const GUARD=1.03,SHADOW=1024;
+  const FACES=[{f:[0,1,0],r:[1,0,0],u:[0,0,1]},{f:[0,0,1],r:[1,0,0],u:[0,1,0]},{f:[0,0,-1],r:[1,0,0],u:[0,1,0]},{f:[1,0,0],r:[0,0,1],u:[0,1,0]},{f:[-1,0,0],r:[0,0,1],u:[0,1,0]}];
+  const L=V3.norm([-.72,.5,.48]),LR=V3.norm(V3.cross([0,1,0],L)),LU=V3.cross(L,LR);          // key light: high on one side, towards the front
+  const INST=`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 m0;layout(location=3)in vec3 m1;layout(location=4)in vec3 m2;layout(location=5)in vec3 m3;layout(location=6)in vec4 aC;`;
+  const LIGHT=`uniform vec3 LR,LU,L;vec3 toShadow(vec3 w){return vec3(dot(w,LR)/17.,dot(w,LU)/17.,-dot(w,L)/34.);}`;
+  const SRC={
+    scene:[`#version 300 es
+${INST}uniform vec3 cam,fF,fR,fU;out vec3 vW,vN;flat out vec4 vC;
+void main(){vW=m0*aP.x+m1*aP.y+m2*aP.z+m3;vN=m0*(aN.x/dot(m0,m0))+m1*(aN.y/dot(m1,m1))+m2*(aN.z/dot(m2,m2));vC=aC;
+ vec3 q=vW-cam;float z=dot(q,fF);gl_Position=vec4(dot(q,fR)/${GUARD},dot(q,fU)/${GUARD},z*1.00445-.40089,z);}`,
+`#version 300 es
+precision highp float;precision highp sampler2DShadow;in vec3 vW,vN;flat in vec4 vC;uniform vec3 cam;uniform sampler2DShadow sh;${LIGHT}out vec4 o;
+vec3 lin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
+vec3 srgb(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+void main(){vec3 q=cam-vW;float d=length(q);vec3 V=q/d,N=normalize(vN);if(dot(N,V)<0.)N=-N;
+ vec3 s=toShadow(vW+N*.07)*.5+.5;float lit=0.;for(int i=0;i<4;i++){vec2 k=vec2(float(i%2)-.5,float(i/2)-.5)*1.3/${SHADOW}.;lit+=texture(sh,vec3(s.xy+k,s.z-.0006));}lit/=4.;
+ float key=max(dot(N,L),0.)*lit,fill=max(dot(N,V),0.);vec3 H=normalize(L+V);float sp=pow(max(dot(N,H),0.),40.)*lit*step(.001,key);
+ vec3 c=lin(vC.rgb)*(.05+1.5*key+.4*fill)+vec3(.10*sp);c*=exp(-max(d-5.,0.)*.07);           // distance sinks into the dark
+ o=vec4(mix(vC.rgb,srgb(c),vC.a),1.);}`],
+    shadow:[`#version 300 es
+${INST}${LIGHT}void main(){vec3 w=m0*aP.x+m1*aP.y+m2*aP.z+m3;gl_Position=vec4(toShadow(w),1.);}`,`#version 300 es
+precision mediump float;void main(){}`],
+    fisheye:[`#version 300 es
+out vec2 p;void main(){p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(p,0.,1.);}`,
+`#version 300 es
+precision highp float;precision highp sampler2DArray;in vec2 p;uniform sampler2DArray cube;out vec4 o;
+void main(){float r=length(p);if(r>1.002){o=vec4(0.);return;}float t=r*1.5707963268,s=r<1e-6?1.5707963268:sin(t)/r;
+ vec3 d=vec3(p.x*s,cos(t),-p.y*s),a=abs(d);vec2 q;float f;
+ if(a.y>=a.x&&a.y>=a.z){f=0.;q=vec2(d.x,d.z)/a.y;}
+ else if(a.z>=a.x){f=d.z>0.?1.:2.;q=vec2(d.x,d.y)/a.z;}
+ else{f=d.x>0.?3.:4.;q=vec2(d.z,d.y)/a.x;}
+ o=texture(cube,vec3(q/${GUARD}*.5+.5,f));}`]};
+  function prog([v,f]){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+    const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name);}return{p,u};}
+  function geometry(){
+    const out={sphere:[[],[]],cube:[[],[]],cyl:[[],[]]};
+    const grid=(o,nu,nv,f)=>{const b=o[0].length/6;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++)o[0].push(...f(i/nu,j/nv));for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=b+j*(nu+1)+i,c=a+nu+1;o[1].push(a,a+1,c,a+1,c+1,c);}};
+    grid(out.sphere,48,28,(u,v)=>{const a=u*2*Math.PI,t=v*Math.PI,q=[Math.sin(t)*Math.cos(a),Math.cos(t),Math.sin(t)*Math.sin(a)];return[...q,...q];});
+    for(const[n,a,b]of[[[1,0,0],[0,1,0],[0,0,1]],[[0,1,0],[0,0,1],[1,0,0]],[[0,0,1],[1,0,0],[0,1,0]]])for(const s of[-1,1])
+      grid(out.cube,1,1,(u,v)=>[...V3.add(V3.mul(n,s),V3.add(V3.mul(a,2*u-1),V3.mul(b,2*v-1))),...V3.mul(n,s)]);
+    grid(out.cyl,40,1,(u,v)=>{const a=u*2*Math.PI,c=Math.cos(a),s=Math.sin(a);return[c,2*v-1,s,c,0,s];});
+    for(const y of[-1,1])grid(out.cyl,40,1,(u,v)=>{const a=u*2*Math.PI;return[Math.cos(a)*v,y,Math.sin(a)*v,0,y,0];});
+    return out;
+  }
+  function init(){
+    cv=document.createElement('canvas');gl=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false,premultipliedAlpha:true,powerPreference:'high-performance'});
+    if(!gl)throw new Error('WebGL2 is not available');
+    P={};for(const k in SRC)P[k]=prog(SRC[k]);
+    inst=gl.createBuffer();
+    for(const[k,[v,ix]]of Object.entries(geometry())){const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),gl.STATIC_DRAW);
+      for(let i=2;i<7;i++){gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1);}
+      meshes[k]={vao,n:ix.length};}
+    gl.bindVertexArray(null);
+    shadowTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shadowTex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SHADOW,SHADOW);
+    for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE]])gl.texParameteri(gl.TEXTURE_2D,a,b);
+    shadowFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadowTex,0);gl.drawBuffers([gl.NONE]);
+  }
+  function size(W){
+    if(cv.width===W&&F)return;cv.width=cv.height=W;F=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),Math.ceil(W*.65/8)*8);
+    if(faces){gl.deleteTexture(faces);resolve.forEach(f=>gl.deleteFramebuffer(f));gl.deleteFramebuffer(msaa.fb);gl.deleteRenderbuffer(msaa.c);gl.deleteRenderbuffer(msaa.d);}
+    faces=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,faces);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA8,F,F,5);
+    for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,a,b);
+    resolve=FACES.map((_,i)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,faces,0,i);return f;});
+    const c=gl.createRenderbuffer(),d=gl.createRenderbuffer(),fb=gl.createFramebuffer(),n=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+    gl.bindRenderbuffer(gl.RENDERBUFFER,c);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.RGBA8,F,F);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,F,F);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,c);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);
+    msaa={fb,c,d};
+  }
+  /* list: actors made by solid(). Returns a W×W domemaster canvas, transparent where the space is empty. */
+  function draw(list,W){
+    if(failed)return null;
+    try{if(!gl)init();size(W);}catch(e){failed=true;console.error(e);status('The 3D scenes (Volume to Fall away) need WebGL2: '+e.message,true);return null;}
+    const cam=list[0].b3.cam,groups={sphere:[],cube:[],cyl:[]};for(const a of list)groups[a.b3.vt].push(a);
+    const data=new Float32Array(list.length*16),start={};let o=0;
+    for(const k in groups){start[k]=o/16;for(const a of groups[k]){const b=a.b3,c=lab2rgb(a._lab||labOf(a.col));
+      for(let i=0;i<3;i++)for(let j=0;j<3;j++)data[o++]=b.M[i][j]*Math.max(b.half[i],1e-3);
+      data[o++]=b.p[0];data[o++]=b.p[1];data[o++]=b.p[2];data[o++]=c[0]/255;data[o++]=c[1]/255;data[o++]=c[2]/255;data[o++]=b.lit;}}
+    gl.bindBuffer(gl.ARRAY_BUFFER,inst);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
+    for(const k in groups){gl.bindVertexArray(meshes[k].vao);gl.bindBuffer(gl.ARRAY_BUFFER,inst);for(let i=0;i<4;i++)gl.vertexAttribPointer(2+i,3,gl.FLOAT,false,64,start[k]*64+i*12);gl.vertexAttribPointer(6,4,gl.FLOAT,false,64,start[k]*64+48);}
+    const all=()=>{for(const k in groups)if(groups[k].length){gl.bindVertexArray(meshes[k].vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes[k].n,gl.UNSIGNED_SHORT,0,groups[k].length);}};
+    const light=u=>{gl.uniform3fv(u.LR,LR);gl.uniform3fv(u.LU,LU);gl.uniform3fv(u.L,L);};
+    gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+    gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFb);gl.viewport(0,0,SHADOW,SHADOW);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(P.shadow.p);light(P.shadow.u);all();
+    gl.useProgram(P.scene.p);light(P.scene.u);gl.uniform3fv(P.scene.u.cam,cam);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTex);gl.uniform1i(P.scene.u.sh,0);gl.viewport(0,0,F,F);gl.clearColor(0,0,0,0);
+    FACES.forEach((f,i)=>{
+      const sees=list.some(a=>{const q=V3.sub(a.b3.p,cam),d=V3.len(q);return Math.acos(clamp(V3.dot(q,f.f)/d,-1,1))<.98+Math.asin(Math.min(1,1.75*Math.max(...a.b3.half)/d));});
+      if(!sees){gl.bindFramebuffer(gl.FRAMEBUFFER,resolve[i]);gl.clear(gl.COLOR_BUFFER_BIT);return;}                    // nothing in front of this camera
+      gl.bindFramebuffer(gl.FRAMEBUFFER,msaa.fb);const low=i?Math.floor(F*.48):0;              // below the horizon the side cameras see nothing the dome can show
+      gl.enable(gl.SCISSOR_TEST);gl.scissor(0,low,F,F-low);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.uniform3fv(P.scene.u.fF,f.f);gl.uniform3fv(P.scene.u.fR,f.r);gl.uniform3fv(P.scene.u.fU,f.u);all();gl.disable(gl.SCISSOR_TEST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,msaa.fb);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolve[i]);gl.blitFramebuffer(0,0,F,F,0,0,F,F,gl.COLOR_BUFFER_BIT,gl.NEAREST);});
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,W);gl.disable(gl.DEPTH_TEST);gl.useProgram(P.fisheye.p);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindTexture(gl.TEXTURE_2D_ARRAY,faces);gl.uniform1i(P.fisheye.u.cube,0);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
+    return cv;
+  }
+  /* for checking: one camera's picture as ImageData */
+  function face(i){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,resolve[i]);const p=new Uint8Array(F*F*4);gl.readPixels(0,0,F,F,gl.RGBA,gl.UNSIGNED_BYTE,p);const im=new ImageData(F,F);for(let y=0;y<F;y++)im.data.set(p.subarray(y*F*4,(y+1)*F*4),(F-1-y)*F*4);return im;}
+  return{draw,face};
+})();
+
+function buildItten(t0){
+  const segs=[],seg=(name,dur,f)=>segs.push({name,dur,f});
+  const last=()=>segs[segs.length-1].f(1);
+  const tw=(name,dur,b)=>{const a=last();seg(name,dur,u=>mixState(a,b,ease(u)));};
+  const hold=dur=>{const a=last();seg(null,dur,()=>a);};
+  const BLK={g:[IK,IK]},Y=ITTEN_Y,X=.35;
+
+  // the white circle from Albers is still there; it contracts to a little point, which wanders the space and settles in front of the audience
+  seg('Point',6,u=>({...BLK,A:pt(0,0,lerp(HANDOVER_R,.012,ease((u-.3)/.7)))}));
+  seg(null,15,u=>{const e=ease(u),p=polar(720*e,Y*e+.4*Math.sin(Math.PI*e));return{...BLK,A:pt(p.x,p.y,.012,{trail:.25*clamp(Math.min(8*u,8*(1-u)))})};});
+  // it splits in half: two points
+  seg('Two points',5,u=>{const e=ease(u);return{...BLK,A:pt(-X*e,Y),B:pt(X*e,Y)};});
+  hold(1);
+  // size, back and forth
+  tw('Large–small',5,{...BLK,A:pt(-X,Y,.3),B:pt(X,Y,.004)});hold(1.5);
+  tw(null,5,{...BLK,A:pt(-X,Y,.004),B:pt(X,Y,.3)});hold(1.5);
+  tw(null,3.5,{...BLK,A:pt(-X,Y,.2),B:pt(X,Y,.004)});hold(.5);
+  tw(null,3.5,{...BLK,A:pt(-X,Y,.004),B:pt(X,Y,.2)});hold(.5);
+  tw(null,3.5,{...BLK,A:pt(-X,Y),B:pt(X,Y)});
+  // each point draws a circle; the two stand next to each other
+  const R=.25,on1=flatMap(-X,Y,R),on2=flatMap(X,Y,R),s1=on1(0,R),s2=on2(0,-R);
+  tw('Two circles',2,{...BLK,A:pt(s1.x,s1.y),B:pt(s2.x,s2.y)});
+  seg(null,9,u=>{const p=ease(u),f=1-smooth(.92,1,u),ca=polar(360*p,R),cb=polar(180+360*p,R),qa=on1(ca.x,ca.y),qb=on2(cb.x,cb.y);
+    return{...BLK,A:pt(qa.x,qa.y,.012*f,{trail:.4*f}),B:pt(qb.x,qb.y,.012*f,{trail:.4*f}),O1:curve({cx:-X,cy:Y,R,a0:0,prog:p}),O2:curve({cx:X,cy:Y,R,a0:180,prog:p})};});
+  // a disc grows inside each outline until it is full
+  {const o1=curve({cx:-X,cy:Y,R,a0:0}),o2=curve({cx:X,cy:Y,R,a0:180});
+   seg(null,5,u=>{const e=ease(u),a=2*R*e+.006*e;return{...BLK,A:blob(-X,Y,a,a),B:blob(X,Y,a,a),O1:o1,O2:o2};});}
+  seg(null,5,()=>({...BLK,A:blob(-X,Y,2*R+.006,2*R+.006),B:blob(X,Y,2*R+.006,2*R+.006)}));
+  // one soft, one solid, as they trade sizes
+  tw('Soft–hard',5,{...BLK,A:blob(-X,Y,.56,.56,{soft:1}),B:blob(X,Y,.34,.34)});hold(2);
+  tw(null,5,{...BLK,A:blob(-X,Y,.34,.34,{soft:1}),B:blob(X,Y,.56,.56)});hold(6);
+  tw(null,4,{...BLK,A:blob(-X,Y,.42,.42),B:blob(X,Y,.42,.42)});
+  // half the dome white, half black; the circles the opposite
+  tw('Light–dark',6,{g:[IW,IK],A:blob(-X,Y,.42,.42,{col:IK}),B:blob(X,Y,.42,.42)});hold(4);
+  // all white: the black circle becomes a heavy square, low; the white one stays a light circle, high
+  tw('Light–heavy',7,{g:[IW,IW],A:blob(0,.68,.42,.42,{col:IK,k:0}),B:blob(0,.14,.2,.2,{ow:.003,oc:'#b9b4aa'})});hold(4);
+  /* ---- from here on the stage is a real space (see SPACE): the flat square is a plate 4 m away that
+     gains depth and turns, the circle swells into a sphere, and the audience is the camera. ---- */
+  const UP=[0,1,0],O3=[0,0,0],at=(x,y,d)=>V3.mul(discToDir(x,y),d),CUBE=.78;
+  const PA=at(-X,Y,5),PB=at(X,Y,5),HA=1.25,RB=1.6,colA='#d8d3c9',colB='#e9e5dd';
+  const FA=frameAt(0,.68),AX=V3.norm([.45,.8,.35]),turnA=s=>FA.map(c=>V3.rot(c,AX,.15*s*s/(s+5)));                 // s = seconds since the square began to turn
+  const ID=[[1,0,0],UP,[0,0,1]];
+  seg('Volume',8,u=>{const e=ease(u),dep=ease(u/.7),h=lerp(4*Math.tan(.21*HALFPI),HA,e),r=lerp(4*Math.tan(.1*HALFPI),RB,e);
+    const pa=V3.mul(discToDir(lerp(0,-X,e),lerp(.68,Y,e)),lerp(4,5,e)),pb=V3.mul(discToDir(lerp(0,X,e),lerp(.14,Y,e)),lerp(4,5,e)),lit=smooth(.15,.8,u);
+    const ball=V3.norm(pb),side=V3.norm(V3.cross(UP,ball)),top=V3.cross(ball,side);
+    return{_g:[lerpLab(labOf(IW),labOf(IK),e),lerpLab(labOf(IW),labOf(IK),e)],g:[IK,IK],
+      A:solid('cube',pa,[h,h,Math.max(.002,h*dep)],turnA(u*8),O3,{col:colA,_lab:lerpLab(labOf(IK),labOf(colA),e),lit}),
+      B:solid('sphere',pb,[r,r,Math.max(.002,r*dep)],[side,top,ball],O3,{col:colB,_lab:lerpLab(labOf(IW),labOf(colB),e),lit,ow:.003*(1-e),oc:'#b9b4aa'})};});
+  // they circle each other once: each passes in front of the other, behind it, through its shadow
+  const MID=V3.mix(PA,PB,.5);
+  seg(null,13,u=>{const th=2*Math.PI*ease(u),p=q=>V3.add(MID,V3.rot(V3.sub(q,MID),UP,th));
+    return{...BLK,A:solid('cube',p(PA),[HA,HA,HA],turnA(8+13*u),O3,{col:colA}),B:solid('sphere',p(PB),[RB,RB,RB],ID,O3,{col:colB})};});
+
+  /* The space fills, then travels from formation to formation. A formation gives every solid a
+     centre, an offset from it, an axis and a speed: everything keeps turning about something.
+     f = {c centre, o offset, ax axis, w degrees per second, s size in metres} */
+  const rnd=mulberry32(77),N=ITTEN_N,GREYS=['#e9e5dd','#d8d3c9','#c2bdb3','#f4f1ea','#aaa59c'],VT=['sphere','cube','cyl'];
+  const ball3=()=>{let v;do v=[rnd()*2-1,rnd()*2-1,rnd()*2-1];while(V3.len(v)>1||V3.len(v)<.05);return v;};
+  const B=[];for(let i=0;i<N;i++)B.push({id:'V'+i,fam:i%12,rank:Math.floor(i/12),vt:VT[(i+Math.floor(i/12))%3],col:GREYS[Math.floor(rnd()*5)],d:rnd(),f:rnd(),ax:V3.norm(ball3()),a0:rnd()*6.3,spin:(.12+.3*rnd())*(rnd()<.5?-1:1),ph:rnd()*6.3,w:.3+.4*rnd()});
+  B.push({id:'A',rank:99,fam:-1,vt:'cube',col:colA,d:.3,f:.1,ph:1,w:.4},{id:'B',rank:99,fam:-1,vt:'sphere',col:colB,d:.5,f:.5,ph:4,w:.5});
+  const SA=HA/CUBE,bound=(b,s)=>s*(b.vt==='sphere'?1.03:1.3);
+  const hemi=(d0,d1,lo=-.02)=>{const y=lo+(1-lo)*rnd(),a=rnd()*2*Math.PI,h=Math.sqrt(1-y*y),d=Math.cbrt(lerp(d0**3,d1**3,rnd()));return[h*Math.cos(a)*d,y*d,h*Math.sin(a)*d];};
+  // places without overlap: try, test against what is already there
+  const scatter=(list,gen,size,busy,extra=()=>true)=>list.map(b=>{let p,s;for(let k=0;k<500;k++){s=size(b)*(k<250?1:.7);p=gen(b);const c=bound(b,s);if(extra(p,c)&&busy.every(q=>V3.len(V3.sub(q.p,p))>q.c+c))break;}busy.push({p,c:bound(b,s)});return{b,p,s};});
+  // a heap: solids pulled to a centre push each other apart until they lie side by side
+  const heap=(list,c,size,ground=-1e9)=>{const q=list.map(b=>{const s=size(b);return{b,s,c:bound(b,s),p:V3.add(c,V3.mul(ball3(),1.5))};});
+    for(let it=0;it<220;it++){const pull=it<170?.04:0;for(const a of q)a.p=V3.mix(a.p,c,pull);
+      for(let i=0;i<q.length;i++)for(let j=i+1;j<q.length;j++){const a=q[i],b=q[j],d=V3.sub(b.p,a.p),n=V3.len(d)||1e-3,m=a.c+b.c;if(n>=m)continue;const k=(m-n)/n*.5;a.p=V3.sub(a.p,V3.mul(d,k));b.p=V3.add(b.p,V3.mul(d,k));}
+      for(const a of q)if(a.p[1]<ground+a.c)a.p[1]=ground+a.c;}
+    return q;};
+  const F=[],formation=f=>{const m=new Map();f((b,c,p,ax,w,s)=>m.set(b.id,{c,o:V3.sub(p,c),ax,w:w*D2R,s}));F.push(B.map(b=>m.get(b.id)));};
+  const byRank=(...r)=>B.filter(b=>r.includes(b.rank)),bodyA=B[N],bodyB=B[N+1],still=(put,b,p,s)=>put(b,p,p,UP,0,s);
+  // 0 and 5 · everywhere: a near shell and a far one, turning against each other around the audience
+  const everywhere=(w1,w2)=>formation(put=>{
+    still(put,bodyA,PA,SA);still(put,bodyB,PB,RB);
+    const ring=Math.hypot(PA[0],PA[2]),clear=(p,c)=>Math.hypot(Math.hypot(p[0],p[2])-ring,p[1]-PA[1])>c+2.1;       // nothing in orbit runs into the cube or the sphere
+    const near=B.filter(b=>b.rank<4),far=B.filter(b=>b.rank>=4&&b.rank<99),bn=[],bf=[];
+    for(const q of scatter(near,()=>hemi(3.9,6.2),()=>.2+.4*rnd(),bn,clear))put(q.b,O3,q.p,UP,w1,q.s);
+    for(const q of scatter(far,()=>hemi(8.2,14),()=>.7+1.1*Math.pow(rnd(),1.6),bf))put(q.b,O3,q.p,UP,w2,q.s);});
+  everywhere(9,-5);
+  // 1 · most shrink and collect in three clouds, each turning on itself; two dozen stay big
+  formation(put=>{const C=[at(0,.6,5.2),at(-.56,-.3,5.8),at(.5,-.42,6.2)],busy=C.map(p=>({p,c:1.7}));
+    const a=at(-.47,.22,7),b=at(.45,.28,7.5);still(put,bodyA,a,1.5);still(put,bodyB,b,1.7);busy.push({p:a,c:2},{p:b,c:1.8});
+    C.forEach((c,k)=>{for(const q of heap(B.filter(b=>b.rank>1&&b.rank<99&&b.fam%3===k),c,()=>.1+.13*rnd()))put(q.b,c,q.p,V3.norm([.3*(k-1),1,.2]),k%2?-16:16,q.s);});
+    for(const q of scatter(byRank(0,1),()=>hemi(6.5,11.5,.05),()=>.8+.7*rnd(),busy))put(q.b,O3,q.p,UP,1,q.s);});
+  // 2 · one very big sphere at the front with a ring of small solids around it; a band along the horizon; others big, behind
+  formation(put=>{const c=at(0,.5,7.6),n=V3.norm([.38,.86,.34]),e1=V3.norm(V3.cross(n,[0,0,1])),e2=V3.cross(n,e1),busy=[{p:c,c:4.4}];still(put,bodyB,c,2.1);
+    const a=at(-.1,-.22,7);still(put,bodyA,a,.8);busy.push({p:a,c:1.2});
+    byRank(5,6,7,8).forEach((b,i)=>{const t=i*2.39996,r=2.75+1.05*((i*.618)%1);put(b,c,V3.add(c,V3.add(V3.mul(e1,Math.cos(t)*r),V3.mul(e2,Math.sin(t)*r))),n,17,.09+.11*rnd());});
+    byRank(0,9,10).forEach((b,i)=>{const t=i/36*2*Math.PI;put(b,O3,[Math.sin(t)*11,.55+.5*rnd(),Math.cos(t)*11],UP,-5,.22+.14*rnd());});
+    for(const q of scatter(byRank(1,2,3,4),()=>{const p=hemi(6.5,13,.22);if(p[2]>0)p[2]*=-1;return p;},()=>.45+.95*rnd(),busy))put(q.b,O3,q.p,UP,1.2,q.s);});
+  // 3 · Grunow's wheel: every colour family at its own place, one big solid and its small ones circling it
+  formation(put=>{const za=at(-.13,.02,7.5),zb=at(.11,-.02,7.5),z=V3.mix(za,zb,.5);put(bodyA,z,za,UP,14,.95);put(bodyB,z,zb,UP,14,.95);
+    for(const b of B){if(b.rank===99)continue;const q=polar(ringAngle(b.fam),CONFIG.ringRadius),c=at(q.x,q.y,6.6),out=V3.norm(c),n=V3.norm(V3.add(V3.mul(UP,.8),V3.mul(out,b.fam%2?.5:-.5)));
+      if(!b.rank){still(put,b,c,.66);continue;}
+      const e1=V3.norm(V3.cross(n,out)),e2=V3.cross(n,e1),t=(b.rank-1)/10*2*Math.PI,r=1.02+.16*(b.rank%2);put(b,c,V3.add(c,V3.add(V3.mul(e1,Math.cos(t)*r),V3.mul(e2,Math.sin(t)*r))),n,b.fam%2?24:-24,.11+.08*rnd());}});
+  // 4 · a heap on the ground in front of the audience; a few big ones stay high and behind
+  formation(put=>{const c=[0,-.35,6.9];for(const q of heap(B.filter(b=>b.rank>0&&b.rank<99),c,()=>.16+.26*rnd(),-.35))put(q.b,c,q.p,UP,5,q.s);
+    const b=at(-.12,-.42,8.5),a=at(0,.3,8);still(put,bodyB,b,1.9);still(put,bodyA,a,1.3);const busy=[{p:b,c:2.2},{p:a,c:1.9},{p:[0,0,6.9],c:4.6}];
+    for(const q of scatter(byRank(0),()=>hemi(7,12,.2),()=>.9+.6*rnd(),busy))put(q.b,O3,q.p,UP,1.5,q.s);});
+  everywhere(-8,5);
+
+  const MOVE=[[42,52],[59,70],[77,87],[114,125],[132,144]],D=148;                    // seconds inside this part
+  const camAt=T=>{const k=1.5*smooth(2,20,T)*(1-smooth(134,148,T))*(1-.7*smooth(80,88,T)*(1-smooth(112,120,T)));          // the audience itself drifts through the space
+    return[k*Math.sin(T*.13),k*.45*Math.sin(T*.09),k*Math.sin(T*.1+.4)];};
+  const MIDT=[0,55,73,100,128,148],place=(k,i,T)=>{const f=F[k][i];return V3.add(f.c,V3.rot(f.o,f.ax,f.w*(T-MIDT[k])));};      // each formation is exactly as laid out at its own middle
+  const bodyAt=(b,i,T,cam,fall=0)=>{
+    let k=0;while(k<MOVE.length&&T>=MOVE[k][1])k++;
+    let p=place(k,i,T),s=F[k][i].s;
+    if(k<MOVE.length&&T>MOVE[k][0]){const e=ease(((T-MOVE[k][0])/(MOVE[k][1]-MOVE[k][0])-b.d*.35)/.65);             // fly around the audience, never through it
+      if(e>0){const q=place(k+1,i,T),d1=V3.len(p),d2=V3.len(q),n1=V3.mul(p,1/d1),n2=V3.mul(q,1/d2),dir=V3.mix(n1,n2,e);dir[1]+=(.3+1.1*Math.max(0,-V3.dot(n1,n2)))*Math.sin(Math.PI*e);   // a long way round climbs higher
+        p=V3.mul(V3.norm(dir),lerp(d1,d2,e));s=lerp(s,F[k+1][i].s,e);}}
+    const live=.07*smooth(0,8,T);p=V3.add(p,[live*Math.sin(T*b.w),live*Math.sin(T*b.w*1.3),live*Math.sin(T*b.w*.8)]);
+    let M=ID;if(i<N){const g=ease((T/16-b.d*.7)/.3);s*=g;p=V3.mul(p,1+1.1*(1-g));M=ID.map(c=>V3.rot(c,b.ax,b.a0+b.spin*T));}else if(i===N)M=turnA(21+T);
+    if(fall){const f=clamp((fall-b.f*.5)/.5),h=V3.norm([p[0],0,p[2]]);p=V3.add(p,V3.add(V3.mul(h,55*f*f*f),[0,-16*f*f,0]));}
+    const half=b.vt==='sphere'?[s,s,s]:b.vt==='cube'?[s*CUBE,s*CUBE,s*CUBE]:[s*.72,s*1.05,s*.72];
+    return solid(b.vt,p,half,M,cam,{col:b.col});};
+  seg('Filled',D,u=>{const o={...BLK},T=u*D,cam=camAt(T);B.forEach((b,i)=>o[b.id]=bodyAt(b,i,T,cam));return o;});
+
+  // everything recedes and sinks below the horizon; the sphere shrinks to one little white point
+  const DP=5,RP=DP*Math.tan(.012*HALFPI);
+  seg('Fall away',14,u=>{const o={...BLK},T=D+14*u;B.forEach((b,i)=>{if(i<=N&&u<.999)o[b.id]=bodyAt(b,i,T,O3,Math.max(u,1e-6));});
+    const z=bodyAt(bodyB,N+1,T,O3).b3,e=smooth(.35,1,u),r=lerp(z.half[0],RP,e);
+    o.B=solid('sphere',V3.mix(z.p,at(0,Y,DP),e),[r,r,r],ID,O3,{col:IW,_lab:lerpLab(labOf(colB),labOf(IW),e),lit:1-smooth(.6,1,u)});return o;});
+  seg('Point',3,()=>({...BLK,B:pt(0,Y)}));
+  seg(null,6,u=>({...BLK,B:pt(0,Y*(1-ease(u)))}));                                                             // it rises to the zenith, where the film began
+
+  let t=t0;for(const s of segs){s.start=t;t+=s.dur;}
+  ITTEN=segs;segs.forEach((s,i)=>{if(s.name){S['i'+i]=s.start;addChapter('itten','i'+i,s.name);}});
+  return t;
+}
+function ittenAt(t){
+  const sg=ITTEN;if(t<=sg[0].start)return sg[0].f(0);
+  for(let i=sg.length-1;i>=0;i--)if(t>=sg[i].start)return sg[i].f(clamp((t-sg[i].start)/sg[i].dur));
+}
+
+/* drawing */
+const colOf=(lab,hex)=>{const c=lab?lab2rgb(lab):hexToRgb(hex);return`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;};
+function drawBlob(a){
+  if(a.w<1e-4||a.h<1e-4||a.alpha<.002)return;
+  const S2=canvas.width/2,w=a.w/2,h=a.h/2,r=a.k*Math.min(w,h),cr=Math.cos(a.rot*D2R),sr=Math.sin(a.rot*D2R),map=flatMap(a.x,a.y,Math.max(w,h));
+  const pts=[],put=(u,v)=>{const q=map(u*cr-v*sr,u*sr+v*cr);pts.push(S2+q.x*S2,S2+q.y*S2);};
+  for(const[sx,sy,a0]of[[1,1,0],[-1,1,90],[-1,-1,180],[1,-1,270]]){const cx=sx*(w-r),cy=sy*(h-r);
+    for(let i=0;i<=24;i++){const t=(a0+90*i/24)*D2R;put(cx+r*Math.cos(t),cy+r*Math.sin(t));}
+    const nx=a0%180?sx:-sx,ny=a0%180?-sy:sy,ex=nx*(w-r),ey=ny*(h-r),q=(a0+90)*D2R;                    // the straight side, in steps: on the dome it is a curve
+    for(let i=1;i<16;i++)put(lerp(cx,ex,i/16)+r*Math.cos(q),lerp(cy,ey,i/16)+r*Math.sin(q));}
+  g.save();g.beginPath();for(let i=0;i<pts.length;i+=2)i?g.lineTo(pts[i],pts[i+1]):g.moveTo(pts[i],pts[i+1]);g.closePath();
+  if(a.soft>.01)g.filter=`blur(${(a.soft*canvas.width*.025).toFixed(1)}px)`;
+  if(a.fill>.001){g.globalAlpha=a.alpha*a.fill;g.fillStyle=colOf(a._lab,a.col);g.fill();}
+  g.filter='none';
+  if(a.ow>0){g.globalAlpha=a.alpha;g.lineWidth=a.ow*S2;g.strokeStyle=colOf(a._olab,a.oc||a.col);g.stroke();}
+  g.restore();g.globalAlpha=1;
+}
+function drawCurve(c,t){
+  if(c.prog<=.001||c.alpha<.002||c.th<=0)return;
+  const S2=canvas.width/2,N=360,cr=Math.cos(c.rot*D2R),sr=Math.sin(c.rot*D2R);
+  g.save();g.lineWidth=Math.max(1,c.th*S2);g.strokeStyle=colOf(c._lab,c.col);g.globalAlpha=c.alpha;g.lineCap='butt';g.lineJoin='round';
+  g.beginPath();let pen=false;const map=flatMap(c.cx,c.cy,c.R);
+  for(let i=0;i<=N;i++){const s=c.prog*i/N;
+    if(c.sub>.001&&((s*c.nseg)%1)>1-.5*c.sub){pen=false;continue;}
+    const q0=polar(c.a0+360*s,c.R),q1=map(q0.x,q0.y),q={x:q1.x-c.cx,y:q1.y-c.cy},nr=polar(c.a0+360*s,1),lx=c.lx+(s-.5)*c.len*cr,ly=c.ly+(s-.5)*c.len*sr;
+    let nx=lerp(nr.x,-sr,c.m),ny=lerp(nr.y,cr,c.m);const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;
+    const disp=c.vib*Math.sin(2*Math.PI*s*c.vf+t*14)*Math.sin(Math.PI*s);
+    const x=lerp(c.cx+q.x,lx,c.m)+nx*disp,y=lerp(c.cy+q.y,ly,c.m)+ny*disp,X=S2+x*S2,Y=S2+y*S2;
+    pen?g.lineTo(X,Y):g.moveTo(X,Y);pen=true;}
+  g.stroke();g.restore();
+}
+function drawTrail(id,a,t){
+  const S2=canvas.width/2,N=24,pts=[[a.x,a.y]];
+  for(let j=1;j<=N;j++){const b=ittenAt(t-j*a.trail/N)[id];if(!b||b.type!=='blob')break;pts.push([b.x,b.y]);}
+  g.save();g.lineCap='round';g.strokeStyle=colOf(a._lab,a.col);
+  for(let j=0;j<pts.length-1;j++){const f=j/N;g.globalAlpha=a.alpha*(1-f)*.75;g.lineWidth=Math.max(1,Math.min(a.w,a.h)*S2*(1-.6*f));
+    g.beginPath();g.moveTo(S2+pts[j][0]*S2,S2+pts[j][1]*S2);g.lineTo(S2+pts[j+1][0]*S2,S2+pts[j+1][1]*S2);g.stroke();}
+  g.restore();g.globalAlpha=1;
+}
+function drawItten(t){
+  const st=ittenAt(t),W=canvas.width,S2=W/2,gl=st._g||st.g.map(labOf);
+  g.fillStyle=colOf(gl[0]);g.beginPath();g.arc(S2,S2,S2,Math.PI/2,Math.PI*1.5);g.closePath();g.fill();
+  g.fillStyle=colOf(gl[1]);g.beginPath();g.arc(S2,S2,S2,-Math.PI/2,Math.PI/2);g.closePath();g.fill();
+  const ids=Object.keys(st).filter(k=>k!=='g'&&k!=='_g').sort((a,b)=>(a[0]==='V')-(b[0]==='V')||0);
+  const order=[...ids.filter(k=>k[0]==='V'),...ids.filter(k=>k[0]!=='V')];
+  const solids=order.map(id=>st[id]).filter(a=>a.b3);
+  if(solids.length){for(const a of solids)if(a.ow>1e-4)drawBlob({...a,fill:0});const d=SPACE.draw(solids,W);if(d)g.drawImage(d,0,0);}
+  for(const id of order){const a=st[id];if(a.b3)continue;
+    if(a.type==='curve')drawCurve(a,t);
+    else{if(a.trail>.005)drawTrail(id,a,t);drawBlob(a);}}
+}
+
+/* sound: size sets pitch (a little point sits on C, large shapes go low), height on the dome bends it up,
+   darkness and softness close the filter, speed brightens it, vibration flutters, volume thickens the tone;
+   large shapes spread over every speaker, small ones sit in the speaker under them */
+function ittenSound(a,b,ink){
+  let size,x,y;
+  if(a.type==='curve'){if(a.prog<.001)return null;size=lerp(a.R*2,a.len,a.m);x=lerp(a.cx,a.lx,a.m);y=lerp(a.cy,a.ly,a.m);ink=ink??size*a.prog*Math.max(a.th,.004)*3;}
+  else{if(a.w<1e-4||a.h<1e-4)return null;size=Math.sqrt(a.w*a.h);x=a.x;y=a.y;ink=ink??(a.w*a.h*a.fill+(a.w+a.h)*4*a.ow);}
+  const lab=a._lab||labOf(a.col),L=clamp(lab[0]),dist=Math.hypot(x,y);
+  const speed=b&&b.type===a.type&&a.type==='blob'?Math.hypot(a.x-b.x,a.y-b.y)/.03:0;
+  const f=clamp(CONFIG.baseFreq*Math.pow(2,-Math.log2(Math.max(size,.006)/.024)*.42)*Math.pow(2,(.45-dist)*.5),45,2400);
+  return{f,x,y,sp:clamp(size*1.1),
+    lvl:CONFIG.fieldLevel*a.alpha*Math.min(1,.22+2.4*Math.sqrt(ink)),
+    cut:clamp(f*(1.5+9*L)*(1-.8*(a.soft||0))*(1+Math.min(3,speed)),120,14000),
+    saw:clamp(.12+.5*(a.vol||0)+.25*Math.min(1,speed)),am:clamp((a.vib||0)*14+(a.sub||0)*.3+(a.tex||0)*.7,0,.85)};
+}
+const itG=new Float32Array(12),itT=new Float32Array(12);
+function ittenVoiceStates(t){
+  const st=ittenAt(t),pv=ittenAt(t-.03),out={};
+  const one=id=>st[id]&&ittenSound(st[id],pv[id]);
+  out.A=one('A')||one('O1');out.B=one('B')||one('O2');
+  for(let k=0;k<6;k++){let ink=0,x=0,y=0,sz=0,n=0,col=null,vol=0;
+    for(const id in st){if(id[0]!=='V'||(+id.slice(1))%6!==k)continue;const a=st[id];const i=a.w*a.h;if(i<1e-6)continue;
+      ink+=i;x+=a.x*i;y+=a.y*i;sz+=Math.sqrt(i);n++;col=a.col;vol=a.vol;}
+    out['V'+k]=n?ittenSound(blob(x/ink,y/ink,sz/n,sz/n,{col,vol}),null,ink):null;}
+  for(const id in out){const P=out[id];if(!P)continue;panGains(P.x,P.y,itT);
+    let s=0;for(let i=0;i<12;i++){itG[i]=(1-P.sp)*itT[i]*itT[i]+P.sp/12;s+=itG[i];}P.gains=Array.from(itG,v=>Math.sqrt(v/s));}
+  return out;
+}
+function applyVoice(v,P,put){
+  put(v.sine.frequency,P.f);put(v.saw.frequency,P.f);put(v.filt.frequency,P.cut);put(v.sawG.gain,P.saw);
+  put(v.am.gain,1-P.am/2);put(v.amD.gain,P.am/2);put(v.lvl.gain,P.lvl);
+  for(let i=0;i<12;i++)put(v.sp.gains[i].gain,P.gains[i]);
+}
+function ittenAudio(t,voices,put){
+  const on=filmAt(t)==='itten'&&t<SECT.itten.t1;
+  if(!on){for(const id of ITTEN_VOICES)put(voices[id].lvl.gain,0);return;}
+  const VS=ittenVoiceStates(t);
+  if(VS.V0)for(const id in VS)if(VS[id])VS[id].lvl*=.5;             // quieter once the whole space is sounding
+  for(const id of ITTEN_VOICES){const v=voices[id];if(!v)continue;const P=VS[id];if(P){applyVoice(v,P,put);if(put.live)for(let i=0;i<12;i++)chanLevel[i]+=P.lvl*P.gains[i];}else put(v.lvl.gain,0);}
+}
+
+/* ---------- Stölzl and Schlemmer ---------- */
+const buildLater=film=>t0=>{const m=LATER[film];m.scenes.forEach(([s,name],i)=>{S[film+i]=t0+s-m.start;addChapter(film,film+i,name);});return t0+m.end-m.start;};
+const ownT=(film,t)=>t-SECT[film].t0+LATER[film].start;                // film seconds to a module's own seconds
+/* live, the 3D picture is shown straight from its own canvas, lying under this one; for exports and NDI video it is copied into this one */
+const isDirect=(film,live)=>live&&!!LATER[film]&&!!LATER[film].api&&!(route.mode==='ndi'&&CONFIG.ndi.video);
+/* scenes 1 to 3 go onto the same paper: their flat picture is laid into Stölzl's canvas and printed there */
+function printFlat(film,live,quick){
+  if(LATER[film]||!WEAVE.canvas)return;const W=canvas.width;if(quick===FLAT)WEAVE.api.shapes(FLAT,W);else WEAVE.api.over(quick||canvas);
+  if(live&&!(route.mode==='ndi'&&CONFIG.ndi.video)){showLater('stolzl');g.clearRect(0,0,W,W);}else g.drawImage(WEAVE.canvas,0,0);
+}
+/* the quick ways, which leave out the 2D canvas. Albers: the same layers as drawLayer, as triangles. Itten's solids: their own canvas is the whole picture.
+   Whatever these cannot do (blurred or shaded layers, the colour wheel, played notes) is drawn in 2D as before */
+const FLAT={p:new Float32Array(2*120000),c:new Float32Array(4*120000),ix:new Uint32Array(12*120000),nv:0,ni:0,runs:[]};
+function quickFlat(film,t){
+  if(!WEAVE.canvas)return null;
+  if(film==='itten'){const st=ittenAt(t),a=Object.keys(st).filter(k=>k!=='g'&&k!=='_g').map(k=>st[k]);
+    return a.length&&a.every(x=>x.b3&&!(x.ow>1e-4))&&(st._g||st.g.map(labOf)).every(l=>l[0]<.01)?SPACE.draw(a,canvas.width):null;}
+  if(film!=='albers'||visible.length)return null;
+  for(let n=0;n<12;n++)if(wheelAlpha(n,t)>.002)return null;
+  const st=fieldAt(t),ls=[];for(const id of FIELD_ORDER){const l=st[id];if(!l||areaOf(l)<1e-7||l.alpha<.002)continue;if(l.soft>.01||l.shade>.01)return null;ls.push([l,id]);}
+  const F=FLAT;F.nv=F.ni=0;F.runs.length=0;for(const[l,id]of ls)flatLayer(l,id);
+  const a=.55*GRAIN_DARK*(1-smooth(SECT.albers.t1-5,SECT.albers.t1,t)),v=F.nv;for(const[x,y]of[[-1,-1],[1,-1],[1,1],[-1,1]])flatAt(F.nv++,x,y,[0,0,0],a);
+  flatRun(0,F.ni,6);for(const k of[0,1,2,0,2,3])F.ix[F.ni++]=v+k;return F;
+}
+function flatAt(i,x,y,c,a){const F=FLAT;F.p[2*i]=x;F.p[2*i+1]=y;F.c[4*i]=c[0];F.c[4*i+1]=c[1];F.c[4*i+2]=c[2];F.c[4*i+3]=a;}
+function flatRun(way,from,n){const q=FLAT.runs,l=q[q.length-1];if(l&&l[2]===way)l[1]+=n;else q.push([from,n,way]);}
+/* a layer as triangles: its body, half a pixel smaller than it is, and a rim one pixel wide that fades to nothing. This gives smooth edges without drawing everything four times */
+function flatLayer(l,id){
+  const F=FLAT,seed=id.length*7.1+id.charCodeAt(0),dark=1-GRAIN_DARK*clamp(l.rough>.01?l.rough:0),rgb=lab2rgb(l.lab).map(v=>(v|0)/255*dark),span=Math.min(360,l.a1-l.a0),full=span>=359.9,W=canvas.width;
+  const px=l.rough>0?2:12,unit=l.poly>.001?Math.max(3,Math.round(l.sides))*4:24;                                  // points this many pixels apart are enough; corners always get one
+  const steps=Math.ceil(Math.min(Math.max(12,span*(l.rough>0||l.poly>0?1.5:.5)*(1+l.r1)),Math.max(48,span*D2R*l.r1*W/2/px))/unit)*unit;
+  const ways=[[0,1-l.mul-l.scr],[1,l.mul],[2,l.scr]].filter(w=>w[1]>.001),jit=a=>l.rough?1+l.rough*(.035*Math.sin(a*.227+seed)+.025*Math.sin(a*.506+seed*2)+.015*Math.sin(a*1.24+seed*3)):1;
+  const hole=l.r0>.0005,m=full?steps:steps+1,n=m+(hole?m:1),X=new Float64Array(n),Y=new Float64Array(n),ix=F.ix;
+  for(let k=0;k<l.count;k++){
+    const c=copyPos(l,k),cr=copyRot(l,k),C=l.grid>.5?polar(l.pa,l.pr):c,map=l.dm<.001?null:sphMap(C.x,C.y),v0=F.nv,i0=F.ni;
+    if(v0+2*n*ways.length>119000){console.error('Albers: too many shapes');return;}
+    const put=(i,q,f)=>{let x=c.x+q.x*f,y=c.y+q.y*f;if(map){const p=map(x-C.x,y-C.y);x=lerp(x,p.x,l.dm);y=lerp(y,p.y,l.dm);}X[i]=x;Y[i]=y;};
+    for(let i=0;i<m;i++){const a=l.a0+l.rot+cr+span*i/steps,q=polar(a,1),f=polyF(l,a-cr);put(i,q,l.r1*jit(a)*f);if(hole)put(m+i,q,l.r0*jit(a+90)*f);}
+    if(!hole){X[m]=c.x;Y[m]=c.y;if(full&&map)put(m,{x:0,y:0},0);}
+    // the outlines: a full ring has two, everything else one
+    const loops=full?(hole?[[0,1,m,1],[m,1,m,-1]]:[[0,1,m,1]]):null,at=full?null:i=>i<m?i:hole?n-1-(i-m):m,len=full?0:n,rim=(get,N,side)=>{
+      let A=0;for(let i=0;i<N;i++){const a=get(i),b=get((i+1)%N);A+=X[a]*Y[b]-X[b]*Y[a];}const s=(A>0?1:-1)*side/W;
+      for(let i=0;i<N;i++){const a=get((i+N-1)%N),b=get(i),e=get((i+1)%N);let nx=Y[e]-Y[a],ny=X[a]-X[e];const d=Math.hypot(nx,ny)||1;nx*=s/d;ny*=s/d;
+        flatAt(v0+b,X[b]-nx,Y[b]-ny,rgb,1);flatAt(v0+n+b,X[b]+nx,Y[b]+ny,rgb,0);
+        ix[F.ni++]=v0+b;ix[F.ni++]=v0+n+b;ix[F.ni++]=v0+e;ix[F.ni++]=v0+e;ix[F.ni++]=v0+n+b;ix[F.ni++]=v0+n+e;}};
+    F.nv=v0+2*n;
+    if(full){for(const[o,,N,side]of loops)rim(i=>o+i,N,side);if(!hole){flatAt(v0+m,X[m],Y[m],rgb,1);flatAt(v0+n+m,X[m],Y[m],rgb,0);}}else rim(at,len,1);
+    for(let i=0;i<steps;i++){const e=(i+1)%m;if(hole){ix[F.ni++]=v0+i;ix[F.ni++]=v0+m+i;ix[F.ni++]=v0+e;ix[F.ni++]=v0+e;ix[F.ni++]=v0+m+i;ix[F.ni++]=v0+m+e;}else{ix[F.ni++]=v0+m;ix[F.ni++]=v0+i;ix[F.ni++]=v0+e;}}
+    const cnt=F.ni-i0;
+    ways.forEach(([way,w],j)=>{if(j){const v=F.nv;F.nv+=2*n;F.p.copyWithin(2*v,2*v0,2*(v0+2*n));F.c.copyWithin(4*v,4*v0,4*(v0+2*n));const f=F.ni;for(let i=0;i<cnt;i++)ix[F.ni++]=ix[i0+i]+v-v0;flatRun(way,f,cnt);}else flatRun(way,i0,cnt);});
+    ways.forEach(([,w],j)=>{const v=v0+2*n*j;for(let i=0;i<2*n;i++)F.c[4*(v+i)+3]=i<n?l.alpha*w:0;});
+  }
+}
+function showLater(film){for(const f in LATER){const c=LATER[f].canvas;if(c){const v=f===film?'visible':'hidden';if(c.style.visibility!==v)c.style.visibility=v;}}}
+function drawLater(film,t,direct){
+  const m=LATER[film],W=canvas.width,S2=W/2;
+  const u=film==='stolzl'?clamp((t-SECT.schlemmer.t0+4)/4):0;             // the last thread is gone: where it lay a white point opens, and is the white Schlemmer begins in
+  if(m.api){if(film==='stolzl')m.api.point(u>0?.012*smooth(0,.12,u)+1.46*Math.pow(u,3.2):0);const c=m.api.picture(film==='stolzl'?Math.min(ownT(film,t),m.end):ownT(film,t),W);if(!direct)g.drawImage(c,0,0);}
+  if(film==='schlemmer'){const u=smooth(S.end-3,S.end-.3,t);if(u>0){g.fillStyle=`rgba(0,0,0,${u})`;g.fillRect(0,0,W,W);}}   // after the bows the house lights go out
+}
+/* their sounds are single notes, handed out a little ahead of time */
+const laterLive={stolzl:[],schlemmer:[]};let laterTo=0;
+function laterSilence(t){
+  const now=ctx.currentTime;laterTo=t;
+  for(const f in LATER){for(const v of laterLive[f]){try{v.g.gain.cancelScheduledValues(now);v.g.gain.setTargetAtTime(0,now,.015);v.s.stop(now+.1);}catch(e){}}laterLive[f].length=0;if(LATER[f].api)LATER[f].api.rewind();}
+}
+function laterAudio(t,now){
+  const to=t+.4,go=to>laterTo+.04;
+  for(const f in LATER){const E=laterE[f],A=LATER[f].api,L=laterLive[f],Q=SECT[f];if(!E)continue;
+    const a=Math.max(laterTo,Q.t0),b=Math.min(to,Q.t1),T0=startAt+Q.t0-LATER[f].start;
+    if(go&&b>a)for(const ev of A.eventsBetween(ownT(f,a),ownT(f,b)))if(T0+ev.t>now-.05)L.push(A.voice(E,ev,Math.max(now,T0+ev.t)));
+    for(let i=L.length-1;i>=0;i--){const v=L[i];if(v.end<now)L.splice(i,1);else if(A.levels&&v.when<=now)A.levels(v.ev,(now-v.when)/(v.end-v.when),chanLevel);}
+    if(A.follow&&t>Q.t0-1&&t<Q.t1)A.follow(E,Math.max(0,ownT(f,t)),now,L,chanLevel);}
+  if(go)laterTo=to;
+}
+
+/* ---------- the running order ---------- */
+{let t=1;
+ for(const f of ORDER){const t0=t;SECT[f]={t0};t={albers:buildField,itten:buildItten,grunow:buildScore,stolzl:buildLater('stolzl'),schlemmer:buildLater('schlemmer')}[f](t0);SECT[f].t1=t;}
+ SECT[ORDER[0]].t0=0;S.end=t+9;SECT[ORDER[ORDER.length-1]].t1=S.end;
+ SCORE.sort((a,b)=>a.t-b.t);}
+
+/* =====================================================================
+   PAINTED CIRCLE TEXTURES — gouache on paper; silver as crumpled foil
+   ===================================================================== */
+const TEX=[];
+function makeTexture(i){
+  const TS=CONFIG.textureSize,c=document.createElement('canvas');c.width=c.height=TS;
+  const x=c.getContext('2d'),rnd=mulberry32(7000+i*31),note=NOTES[i],base=note.rgb;
+  const C=TS/2,R=TS*.48;
+  const ph=[rnd()*6.3,rnd()*6.3,rnd()*6.3];
+  const path=()=>{x.beginPath();for(let k=0;k<=240;k++){const a=k/240*Math.PI*2;
+    const rr=R*(1+.007*Math.sin(a*3+ph[0])+.004*Math.sin(a*7+ph[1])+.002*Math.sin(a*19+ph[2]));
+    const px=C+Math.cos(a)*rr,py=C+Math.sin(a)*rr;k?x.lineTo(px,py):x.moveTo(px,py);}x.closePath();};
+  x.save();path();x.clip();
+  if(note.metal){
+    x.fillStyle='#9ea4a6';x.fillRect(0,0,TS,TS);
+    for(let k=0;k<1400;k++){const cx=C+(rnd()*2-1)*R,cy=C+(rnd()*2-1)*R,s=R*(.02+rnd()*.11),v=90+rnd()*150;
+      x.fillStyle=`rgba(${v},${v+3},${v+5},.38)`;x.beginPath();
+      for(let j=0;j<3+Math.floor(rnd()*3);j++){const a=rnd()*6.3;const px=cx+Math.cos(a)*s,py=cy+Math.sin(a)*s;j?x.lineTo(px,py):x.moveTo(px,py);}x.fill();}
+    for(let k=0;k<40;k++){x.strokeStyle=`rgba(255,255,255,${.1+rnd()*.25})`;x.lineWidth=1+rnd()*3;x.beginPath();
+      const cx=C+(rnd()*2-1)*R,cy=C+(rnd()*2-1)*R,a=rnd()*6.3,l=R*(.05+rnd()*.25);x.moveTo(cx,cy);x.lineTo(cx+Math.cos(a)*l,cy+Math.sin(a)*l);x.stroke();}
+  }else{
+    x.fillStyle=note.hex;x.fillRect(0,0,TS,TS);
+    for(let k=0;k<160;k++){const cx=C+(rnd()*2-1)*R,cy=C+(rnd()*2-1)*R,s=R*(.1+rnd()*.45);
+      const col=shade(base,(rnd()-.5)*.16);const g=x.createRadialGradient(cx,cy,0,cx,cy,s);
+      g.addColorStop(0,rgba(col,.05+rnd()*.14));g.addColorStop(1,rgba(col,0));x.fillStyle=g;x.fillRect(cx-s,cy-s,2*s,2*s);}
+    for(let k=0;k<26;k++){x.save();x.translate(C+(rnd()*2-1)*R*.8,C+(rnd()*2-1)*R*.8);x.rotate(rnd()*.5-.25);
+      x.fillStyle=rgba(shade(base,(rnd()-.5)*.12),.06);x.beginPath();x.ellipse(0,0,R*(.3+rnd()*.5),R*(.02+rnd()*.05),0,0,6.3);x.fill();x.restore();}
+  }
+  // pooled pigment at the edge
+  path();x.strokeStyle=rgba(shade(base,-.12),.32);x.lineWidth=R*.05;x.stroke();
+  x.strokeStyle=rgba(shade(base,-.2),.45);x.lineWidth=R*.012;x.stroke();
+  x.restore();
+  // paper grain
+  const img=x.getImageData(0,0,TS,TS),d=img.data;let s=(i+1)*2654435761>>>0;
+  for(let p=0;p<d.length;p+=4){if(!d[p+3])continue;s^=s<<13;s^=s>>>17;s^=s<<5;const v=((s>>>0)/4294967296-.5)*16;d[p]+=v;d[p+1]+=v;d[p+2]+=v;}
+  x.putImageData(img,0,0);
+  return c;
+}
+function buildTextures(){for(let i=0;i<12;i++)TEX[i]=makeTexture(i);}
+
+/* =====================================================================
+   RENDERER — the domemaster is a pure function of time
+   ===================================================================== */
+const canvas=document.getElementById('dome');
+const g=canvas.getContext('2d');
+let showGuides=true,showSpk=false;
+function setResolution(px){CONFIG.resolution=px;fitResolution();}
+/* Keep playback smooth: when frames run slow the live picture is drawn smaller, and now and then it
+   tries to go back up. Exported frames always use the full Domemaster size. */
+const AUTO={on:true,steps:[1,.8,.65,.5,.4],i:0,sum:0,n:0,slow:0,since:0,wait:12,film:''};
+function fitResolution(full){const px=full||!AUTO.on?CONFIG.resolution:Math.round(CONFIG.resolution*AUTO.steps[AUTO.i]/8)*8;if(canvas.width!==px)canvas.width=canvas.height=px;}
+function autoResolution(dt,t){
+  if(!AUTO.on||dt>250||!ctx||ctx.state!=='running')return;
+  const film=filmAt(t);if(film!==AUTO.film){AUTO.film=film;AUTO.wait=12;}
+  AUTO.sum+=dt;AUTO.n++;if(AUTO.sum<500)return;
+  const ms=AUTO.sum/AUTO.n;AUTO.sum=AUTO.n=0;AUTO.since+=.5;AUTO.slow=ms>21?AUTO.slow+1:0;
+  if(AUTO.slow>=2&&AUTO.i<AUTO.steps.length-1){if(AUTO.since<4&&AUTO.raised)AUTO.wait=Math.min(120,AUTO.wait*2);AUTO.i++;AUTO.raised=false;AUTO.slow=AUTO.since=0;fitResolution();}
+  else if(AUTO.i>0&&!AUTO.slow&&AUTO.since>=AUTO.wait){AUTO.i--;AUTO.raised=true;AUTO.since=0;fitResolution();}
+}
+
+function drawCircle(n,x,y,R,alpha,lighter,breath){
+  const S2=canvas.width/2,cx=S2+x*S2,cy=S2+y*S2,Rp=R*S2*(1+.03*breath);
+  g.globalCompositeOperation=lighter?'lighter':'source-over';
+  if(CONFIG.halo&&R<1){const h=g.createRadialGradient(cx,cy,Rp*.85,cx,cy,Rp*1.7);
+    h.addColorStop(0,rgba(NOTES[n].rgb,.16*alpha));h.addColorStop(1,rgba(NOTES[n].rgb,0));
+    g.globalAlpha=1;g.fillStyle=h;g.fillRect(cx-Rp*1.7,cy-Rp*1.7,Rp*3.4,Rp*3.4);}
+  g.globalAlpha=alpha;const rr=Math.hypot(x,y)*Math.PI/2;g.save();g.translate(cx,cy);                      // away from the zenith a true circle is wider on the domemaster
+  if(rr>1e-4){const A=Math.atan2(y,x);g.rotate(A);g.scale(1,rr/Math.sin(rr));g.rotate(-A);}
+  g.drawImage(TEX[n],-Rp,-Rp,Rp*2,Rp*2);g.restore();
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+}
+
+let begun=false;const visible=[],veil=t=>smooth(S.freeEnd-.5,S.end-1,t);
+function render(t=filmT(),live=true){
+  const W=canvas.width,S2=W/2,now=ctx?ctx.currentTime:0;
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+  const direct=isDirect(filmAt(t),live);if(live&&(direct||LATER[filmAt(t)]||!WEAVE.canvas))showLater(direct?filmAt(t):'');
+  if(direct)g.clearRect(0,0,W,W);else{g.fillStyle='#000';g.fillRect(0,0,W,W);
+  g.fillStyle=CONFIG.domeColor;g.beginPath();g.arc(S2,S2,S2,0,Math.PI*2);g.fill();}
+  g.save();if(!WEAVE.canvas){g.beginPath();g.arc(S2,S2,S2,0,Math.PI*2);g.clip();}   // the paper is round already
+
+  const film=filmAt(t);visible.length=0;
+  for(const e of SCORE){if(e.t>t)break;const v=env(e,t-e.t);if(v>.002)visible.push([e,v]);}
+  if(live)for(const e of liveEvents){const v=env(e,now-e.t);if(v>.002)visible.push([e,v]);}
+  const quick=quickFlat(film,t);
+  if(quick);else if(film==='itten')drawItten(t);else if(film==='albers')drawField(t);else if(LATER[film])drawLater(film,t,direct);
+  else if(ORDER[ORDER.indexOf('grunow')-1]==='itten'&&t<S.A+1.6)drawBlob(pt(0,0));   // Itten's last point waits until the white circle covers it
+  const notes=film==='grunow'||film==='albers';
+  if(notes&&!quick)for(let n=0;n<12;n++){const a=wheelAlpha(n,t);if(a>.002){const q=ringPos(n);drawCircle(n,q.x,q.y,CONFIG.ringCircleRadius,a,false,1);}}
+  if(notes&&!quick)for(const[e,v]of visible){const p=placeOf(e,t);drawCircle(e.n,p.x,p.y,p.R,v*p.blend,p.lighter,v);}
+  g.restore();printFlat(film,live,quick);{const v=veil(t);if(v>0){g.fillStyle=`rgba(0,0,0,${v})`;g.fillRect(0,0,W,W);}}
+
+  if(!live)return;
+  if(showSpk)drawSpeakers();
+  if(showGuides&&window.__guides()&&!document.fullscreenElement){
+    g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=Math.max(1,W/1024);
+    g.beginPath();g.arc(S2,S2,S2-1,0,Math.PI*2);g.stroke();
+    g.beginPath();g.arc(S2,S2,CONFIG.ringRadius*S2,0,Math.PI*2);g.setLineDash([W/200,W/200]);g.stroke();g.setLineDash([]);
+    g.fillStyle='rgba(255,255,255,.35)';g.font=`${W/70}px ui-monospace,monospace`;g.textAlign='center';
+    g.fillText('FRONT',S2,W-W/60);g.fillText('zenith',S2,S2+W/36);
+  }
+}
+function drawSpeakers(){
+  const W=canvas.width,S2=W/2;
+  CONFIG.speakers.forEach((az,i)=>{const p=polar(az,.93),lv=clamp(chanLevel[i]*2);
+    g.fillStyle=`rgba(255,255,255,${.2+.6*lv})`;g.beginPath();g.arc(S2+p.x*S2,S2+p.y*S2,W*(.003+.007*lv),0,7);g.fill();
+    g.fillStyle='rgba(255,255,255,.6)';g.font=`${W/90}px ui-monospace,monospace`;g.textAlign='center';
+    const q=polar(az,.985);g.fillText(String(i+1),S2+q.x*S2,S2+q.y*S2+W/250);});
+}
+
+/* =====================================================================
+   AUDIO — 12 note voices + field voices → 12-channel bus → routing
+   ===================================================================== */
+let ctx=null,merger,shaper,master,voices=[],fieldVoices={},ittenVoices={},laterE={};
+let startAt=0;const chanLevel=new Float32Array(12);
+const filmT=()=>ctx?Math.max(0,ctx.currentTime-startAt):0;
+
+function makeWave(ac,h){
+  const N=32,re=new Float32Array(N+1),im=new Float32Array(N+1);
+  const p=.9+2.4*h.l,warm=Math.max(0,Math.cos((h.h-30)*D2R));
+  for(let k=1;k<=N;k++){let a=1/Math.pow(k,p);if(k%2===0)a*=1-.65*h.s*warm;im[k]=a;}
+  return ac.createPeriodicWave(re,im);
+}
+function makeSpatial(ac,mg){                     // mono in → 12 gains → merger
+  const input=ac.createGain(),gains=[];
+  for(let i=0;i<12;i++){const gg=ac.createGain();gg.gain.value=1/Math.sqrt(12);input.connect(gg);gg.connect(mg,0,i);gains.push(gg);}
+  return{input,gains,last:new Float32Array(12).fill(1/Math.sqrt(12))};
+}
+function makeVoice(ac,mg,n){
+  const note=NOTES[n],h=note.hsl,f=CONFIG.baseFreq*Math.pow(2,n/12);
+  const src=ac.createGain();src.gain.value=CONFIG.voiceLevel;
+  const filt=ac.createBiquadFilter();filt.type='lowpass';filt.Q.value=.4;filt.frequency.value=clamp(f*(3+14*h.l),400,16000);filt.connect(src);
+  const wave=makeWave(ac,h);
+  const o1=ac.createOscillator();o1.setPeriodicWave(wave);o1.frequency.value=f;o1.connect(filt);
+  const o2=ac.createOscillator();o2.setPeriodicWave(wave);o2.frequency.value=f;o2.detune.value=4+8*h.s;
+  const o2g=ac.createGain();o2g.gain.value=.5;o2.connect(o2g);o2g.connect(filt);
+  const lfo=ac.createOscillator();lfo.frequency.value=4.5+1.5*h.l;const lfoG=ac.createGain();lfoG.gain.value=3+12*h.s;
+  lfo.connect(lfoG);lfoG.connect(o1.detune);lfoG.connect(o2.detune);
+  const oscs=[o1,o2,lfo];
+  if(note.metal){                           // silver: inharmonic bell partials with shimmer
+    const trem=ac.createOscillator();trem.frequency.value=6.3;const tg=ac.createGain();tg.gain.value=.12;trem.connect(tg);
+    [[2.756,.35],[5.404,.2],[8.933,.1]].forEach(([r,a])=>{const o=ac.createOscillator();o.frequency.value=f*r;const og=ac.createGain();og.gain.value=a;tg.connect(og.gain);o.connect(og);og.connect(src);oscs.push(o);});
+    oscs.push(trem);
+  }
+  oscs.forEach(o=>o.start());
+  const sp=makeSpatial(ac,mg);
+  return{n,f,src,sp};
+}
+function makeFieldVoice(ac,mg){
+  const sine=ac.createOscillator(),saw=ac.createOscillator();saw.type='sawtooth';saw.detune.value=6;
+  const sineG=ac.createGain(),sawG=ac.createGain();sineG.gain.value=.6;sawG.gain.value=.3;
+  const filt=ac.createBiquadFilter();filt.type='lowpass';filt.Q.value=.7;filt.frequency.value=800;
+  const am=ac.createGain(),lfo=ac.createOscillator(),amD=ac.createGain(),lvl=ac.createGain();
+  lfo.frequency.value=33;amD.gain.value=0;lvl.gain.value=0;
+  sine.connect(sineG);saw.connect(sawG);sineG.connect(filt);sawG.connect(filt);filt.connect(am);lfo.connect(amD);amD.connect(am.gain);am.connect(lvl);
+  const sp=makeSpatial(ac,mg);lvl.connect(sp.input);
+  [sine,saw,lfo].forEach(o=>o.start());
+  return{sine,saw,sawG,filt,am,amD,lvl,sp};
+}
+const fieldFade=t=>filmAt(t)==='albers'?smooth(SECT.albers.t0,SECT.albers.t0+3.5,t)*(1-smooth(S.end-2.5,S.end-.2,t)):0;   // Albers is silent outside its scene and swells in under the wheel
+function setFieldVoice(v,l,gains,put,fade=1){
+  const P=fieldParams(l);P.lvl*=fade;
+  put(v.sine.frequency,P.f);put(v.saw.frequency,P.f);put(v.filt.frequency,P.cut);put(v.sawG.gain,P.saw);
+  put(v.am.gain,1-P.am/2);put(v.amD.gain,P.am/2);put(v.lvl.gain,P.lvl);
+  for(let i=0;i<12;i++)put(v.sp.gains[i].gain,gains[i]);
+  return P.lvl;
+}
+function buildEngine(ac,laterOnly=false){
+  const mg=ac.createChannelMerger(12),sh=ac.createWaveShaper(),ms=ac.createGain();
+  sh.curve=limiterCurve();ms.gain.value=CONFIG.masterVolume;
+  for(const nd of[sh,ms]){nd.channelCountMode='explicit';nd.channelCount=12;nd.channelInterpretation='discrete';}
+  mg.connect(sh);sh.connect(ms);
+  const vs=[],later={};for(const f in LATER)if(LATER[f].api)later[f]=LATER[f].api.buildEngine(ac,mg);if(laterOnly)return{master:ms,later};
+  for(let n=0;n<12;n++)vs.push(makeVoice(ac,mg,n));
+  const field={},itten={};for(const id of ITTEN_VOICES)itten[id]=makeFieldVoice(ac,mg);
+  for(const id of FIELD_VOICED)if(FIELD[0]?.st[id])field[id]=makeFieldVoice(ac,mg);
+  return{merger:mg,shaper:sh,master:ms,voices:vs,field,itten,later};
+}
+function limiterCurve(){const N=4096,c=new Float32Array(N);for(let i=0;i<N;i++){const x=i/(N-1)*2-1,a=Math.abs(x);c[i]=a<.7?x:Math.sign(x)*(.7+.3*Math.tanh((a-.7)/.3));}return c;}
+
+/* ---------- routing ---------- */
+let route={mode:'stereo'},splitter,panners=[],stereoSum,comp,tap=null,silent;
+function buildRouting(){
+  splitter=ctx.createChannelSplitter(12);
+  stereoSum=ctx.createGain();stereoSum.gain.value=.55;
+  comp=ctx.createDynamicsCompressor();comp.threshold.value=-8;comp.ratio.value=8;comp.attack.value=.005;comp.release.value=.2;
+  for(let i=0;i<12;i++){const p=ctx.createStereoPanner();p.pan.value=clamp(-Math.sin(CONFIG.speakers[i]*D2R)*CONFIG.stereoWidth,-1,1);splitter.connect(p,i);p.connect(stereoSum);panners.push(p);}
+  stereoSum.connect(comp);comp.connect(ctx.destination);
+  silent=ctx.createGain();silent.gain.value=0;silent.connect(ctx.destination);
+}
+async function makeTap(){
+  const opts={channels:12,block:CONFIG.ndi.block};
+  if(ctx.audioWorklet){
+    try{
+      const code=`class Tap extends AudioWorkletProcessor{constructor(o){super();const p=o.processorOptions;this.ch=p.channels;this.block=p.block;this.buf=new Float32Array(this.ch*this.block);this.pos=0;}
+process(inputs){const inp=inputs[0]||[];for(let c=0;c<this.ch;c++){const s=inp[c],off=c*this.block+this.pos;if(s)this.buf.set(s,off);else this.buf.fill(0,off,off+128);}
+this.pos+=128;if(this.pos>=this.block){this.port.postMessage(this.buf,[this.buf.buffer]);this.buf=new Float32Array(this.ch*this.block);this.pos=0;}return true;}}
+registerProcessor('ndi-tap',Tap);`;
+      const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+      await ctx.audioWorklet.addModule(url);
+      const node=new AudioWorkletNode(ctx,'ndi-tap',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:12,channelCountMode:'explicit',channelInterpretation:'discrete',processorOptions:opts});
+      node.port.onmessage=ev=>ndiSendAudio(ev.data);
+      return node;
+    }catch(err){console.warn('AudioWorklet failed, using ScriptProcessor',err);}
+  }
+  const sp=ctx.createScriptProcessor(CONFIG.ndi.block,12,1);
+  sp.channelCountMode='explicit';sp.channelInterpretation='discrete';
+  sp.onaudioprocess=ev=>{const ib=ev.inputBuffer,B=ib.length,out=new Float32Array(12*B);for(let c=0;c<12;c++)out.set(ib.getChannelData(c),c*B);ndiSendAudio(out,B);};
+  return sp;
+}
+async function setMode(mode){
+  route.mode=mode;
+  if(!ctx)return status();
+  try{master.disconnect();}catch(e){}
+  const dest=ctx.destination;
+  if(mode==='multi'){
+    const ch=Math.min(12,dest.maxChannelCount);
+    dest.channelCount=ch;dest.channelCountMode='explicit';dest.channelInterpretation='discrete';
+    master.connect(dest);
+  }else{
+    dest.channelCount=2;dest.channelCountMode='explicit';dest.channelInterpretation='speakers';
+    if(mode==='stereo'||(mode==='ndi'&&CONFIG.ndi.monitor))master.connect(splitter);
+    if(mode==='ndi'){if(!tap){tap=await makeTap();tap.connect(silent);}master.connect(tap);}
+  }
+  if(mode==='ndi')ndiConnect();else ndiClose();
+  status();
+}
+
+/* ---------- NDI link: binary frames over WebSocket to ndi_bridge.py ----------
+   header 16 bytes LE: u8 type(1 audio,2 video) u8 version(1) u16 channels | u32 sampleRate|width | u32 frames|height | u32 0
+   audio payload: float32 planar [ch][frames]; video payload: RGBA bytes */
+let ws=null,wsTimer=null,ndiSent=0;
+function ndiConnect(){
+  if(ws&&(ws.readyState===0||ws.readyState===1))return;
+  clearTimeout(wsTimer);
+  try{ws=new WebSocket(CONFIG.ndi.url);}catch(e){wsTimer=setTimeout(ndiConnect,2000);return status();}
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>status();ws.onclose=()=>{status();if(route.mode==='ndi')wsTimer=setTimeout(ndiConnect,2000);};ws.onerror=()=>{};
+}
+function ndiClose(){clearTimeout(wsTimer);if(ws){ws.onclose=null;ws.close();ws=null;}}
+function ndiSendAudio(planar,frames=CONFIG.ndi.block){
+  if(!ws||ws.readyState!==1||ws.bufferedAmount>16e6)return;   // audio always has priority
+  const buf=new ArrayBuffer(16+planar.byteLength),dv=new DataView(buf);
+  dv.setUint8(0,1);dv.setUint8(1,1);dv.setUint16(2,12,true);dv.setUint32(4,ctx.sampleRate,true);dv.setUint32(8,frames,true);
+  new Float32Array(buf,16).set(planar);ws.send(buf);ndiSent++;
+}
+const vcan=document.createElement('canvas'),vctx=vcan.getContext('2d',{willReadFrequently:true});let lastVid=0;
+function ndiSendVideo(){
+  if(route.mode!=='ndi'||!CONFIG.ndi.video||!ws||ws.readyState!==1||ws.bufferedAmount>1e6)return;   // skip a video frame rather than delay audio
+  const now=performance.now();if(now-lastVid<1000/CONFIG.ndi.videoFps)return;lastVid=now;
+  const s=CONFIG.ndi.videoSize;if(vcan.width!==s){vcan.width=vcan.height=s;}
+  vctx.drawImage(canvas,0,0,s,s);const px=vctx.getImageData(0,0,s,s).data;
+  const buf=new ArrayBuffer(16+px.byteLength),dv=new DataView(buf);
+  dv.setUint8(0,2);dv.setUint8(1,1);dv.setUint32(4,s,true);dv.setUint32(8,s,true);
+  new Uint8Array(buf,16).set(px);ws.send(buf);
+}
+
+/* ---------- start ---------- */
+async function initAudio(){
+  try{ctx=new AudioContext({sampleRate:CONFIG.sampleRate,latencyHint:CONFIG.latencyHint});}
+  catch(e){ctx=new AudioContext({latencyHint:CONFIG.latencyHint});}
+  const E=buildEngine(ctx);
+  merger=E.merger;shaper=E.shaper;master=E.master;voices=E.voices;fieldVoices=E.field;ittenVoices=E.itten;laterE=E.later;
+  buildRouting();
+  if(sinkSel.value)await setSink(sinkSel.value);
+  await setMode(route.mode);
+  startAt=ctx.currentTime;
+  setInterval(tick,25);
+}
+
+/* =====================================================================
+   SCHEDULER — audio events from the score, sample-accurate, lookahead
+   ===================================================================== */
+const sounding=[];      // {e,g,endT}
+let schedIdx=0,prevT=0;const LOOK=.3;
+function envSchedule(param,e,T0,now=ctx.currentTime){
+  const a=Math.min(e.a,e.d),start=Math.max(now,T0);
+  const pts=[[T0+a,e.lvl],[T0+e.d,e.lvl],[T0+e.d+e.r,0]];
+  param.setValueAtTime(e.lvl*env(e,start-T0),start);
+  for(const[time,v]of pts)if(time>start)param.linearRampToValueAtTime(v,time);
+}
+function voiceFor(e){return voices[e.n];}
+function sound(e,T0){
+  const v=voiceFor(e),gn=ctx.createGain();gn.gain.value=0;
+  v.src.connect(gn);gn.connect(v.sp.input);envSchedule(gn.gain,e,T0);
+  const s={e,g:gn,v,T0,endT:T0+e.d+e.r};sounding.push(s);return s;
+}
+function release(s,fade=.05){const now=ctx.currentTime;s.g.gain.cancelScheduledValues(now);s.g.gain.setTargetAtTime(0,now,fade);s.endT=now+fade*8;}
+function seek(t){
+  if(!ctx)return;
+  t=clamp(t,0,S.end);
+  for(const s of sounding)if(!s.e.live)release(s);
+  startAt=ctx.currentTime-t;laterSilence(t);
+  schedIdx=0;while(schedIdx<SCORE.length&&SCORE[schedIdx].t<t){const e=SCORE[schedIdx];if(!e.silent&&e.t+e.d+e.r>t)sound(e,startAt+e.t);schedIdx++;}
+  prevT=t;
+}
+function tick(){
+  if(!ctx||ctx.state!=='running')return;
+  const now=ctx.currentTime,t=filmT();
+  while(schedIdx<SCORE.length&&SCORE[schedIdx].t<t+LOOK){const e=SCORE[schedIdx++];if(!e.silent)sound(e,startAt+e.t);}
+  // cleanup
+  for(let i=sounding.length-1;i>=0;i--)if(sounding[i].endT<now-.1){const s=sounding[i];try{s.v.src.disconnect(s.g);s.g.disconnect();}catch(e){}sounding.splice(i,1);}
+  for(let i=liveEvents.length-1;i>=0;i--){const e=liveEvents[i];if(now>e.t+e.d+e.r+.1)liveEvents.splice(i,1);}
+  updateSpatial(t,now);
+  updateField(t,now);
+  laterAudio(t,now);
+  if(CONFIG.interaction&&CONFIG.hold&&prevT<S.freeEnd&&t>=S.freeEnd){seek(S.free);}
+  else if(CONFIG.loop&&t>=S.end){seek(0);}
+  prevT=filmT();
+}
+
+/* spatial: each voice follows its strongest visible circle. Centre = every speaker equally,
+   ring = its own speaker. Power-normalised von Mises pan around the speaker ring. */
+function panGains(x,y,out){
+  const r=Math.hypot(x,y),a=Math.atan2(-x,y),k=CONFIG.focus*smooth(.05,CONFIG.ringRadius,r);
+  let sum=0;for(let i=0;i<12;i++){const w=Math.exp(k*(Math.cos(a-CONFIG.speakers[i]*D2R)-1));out[i]=w;sum+=w;}
+  for(let i=0;i<12;i++)out[i]=Math.sqrt(out[i]/sum);return out;
+}
+const tmpG=new Float32Array(12);
+function updateSpatial(t,now){
+  chanLevel.fill(0);
+  const best=new Array(12).fill(null),bestV=new Float32Array(12);
+  for(const s of sounding){const u=s.e.live?now-s.e.t:t-s.e.t,v=env(s.e,u);if(v>=bestV[s.e.n]){bestV[s.e.n]=v;best[s.e.n]=s.e;}}
+  for(let n=0;n<12;n++){
+    const vo=voices[n];
+    if(best[n]){const p=placeOf(best[n],t);panGains(p.x,p.y,tmpG);
+      for(let i=0;i<12;i++){if(Math.abs(tmpG[i]-vo.sp.last[i])>1e-3){vo.sp.gains[i].gain.setTargetAtTime(tmpG[i],now,.04);vo.sp.last[i]=tmpG[i];}}}
+    for(let i=0;i<12;i++)chanLevel[i]+=bestV[n]*vo.sp.last[i]*.3;
+  }
+}
+const fG=new Float32Array(12),fieldLast={};
+function updateField(t,now){
+  {
+    const last=fieldLast.itten||(fieldLast.itten=new Map());
+    const put=(p,x)=>{const o=last.get(p);if(o===undefined||Math.abs(x-o)>Math.max(1e-4,Math.abs(o)*.004)){p.setTargetAtTime(x,now,.04);last.set(p,x);}};
+    put.live=true;ittenAudio(t,ittenVoices,put);
+  }
+  const st=fieldAt(t),fade=fieldFade(t);
+  for(const id of FIELD_VOICED){const l=st[id],v=fieldVoices[id];if(!l||!v)continue;
+    const last=fieldLast[id]||(fieldLast[id]=new Map());
+    const put=(p,x)=>{const o=last.get(p);if(o===undefined||Math.abs(x-o)>Math.max(1e-4,Math.abs(o)*.004)){p.setTargetAtTime(x,now,.05);last.set(p,x);}};
+    const lv=fade>0&&areaOf(l)>1e-7?setFieldVoice(v,l,layerGains(l,fG),put,fade):(put(v.lvl.gain,0),0);
+    if(lv>0)for(let i=0;i<12;i++)chanLevel[i]+=lv*fG[i];
+  }
+}
+
+/* =====================================================================
+   RENDER OUT — deterministic, faster or slower than real time
+   frames: PNG sequence into a folder you pick (Chrome/Edge)
+   audio:  OfflineAudioContext → 12-channel (or stereo) 24-bit WAV
+   ===================================================================== */
+let rendering=false,cancelRender=false;
+const rStatus=m=>{document.getElementById('rStatus').textContent=m;};
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);}
+
+const exportRange=()=>{const f=document.getElementById('rRange').value;return f?{t0:SECT[f].t0,t1:SECT[f].t1,name:`${ORDER.indexOf(f)+1}_${f}`}:{t0:0,t1:S.end,name:'grunow'};};
+async function renderFrames(){
+  if(rendering){cancelRender=true;return;}
+  if(!window.showDirectoryPicker){rStatus('Frame export needs Chrome or Edge (it writes into a folder you choose).');return;}
+  let dir;try{dir=await showDirectoryPicker({mode:'readwrite'});}catch(e){return;}
+  const fps=+document.getElementById('fps').value,f0=Math.ceil(exportRange().t0*fps),N=Math.ceil(exportRange().t1*fps),btn=document.getElementById('rFrames');
+  if(ctx&&ctx.state==='running')await ctx.suspend();
+  rendering=true;cancelRender=false;btn.textContent='Stop';fitResolution(true);const t0=performance.now();
+  try{
+    for(let f=f0;f<N&&!cancelRender;f++){
+      render(f/fps,false);
+      const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+      const fh=await dir.getFileHandle(`frame_${String(f).padStart(6,'0')}.png`,{create:true});
+      const w=await fh.createWritable();await w.write(blob);await w.close();
+      if(f%5===0){const el=(performance.now()-t0)/1000,eta=el/(f-f0+1)*(N-f-1);rStatus(`frame ${f-f0+1} / ${N-f0} · ${Math.round(eta)} s left`);}
+    }
+    rStatus(cancelRender?'Stopped.':`Done: ${N-f0} frames at ${fps} fps, ${canvas.width} px.`);
+  }catch(e){rStatus('Frame export failed: '+e.message);}
+  finally{rendering=false;fitResolution();btn.textContent='PNG frames…';}
+}
+
+/* spatial gains and field voices, precomputed as automation for offline render */
+function automateOffline(E,t0,t1){
+  const step=.02,gv=new Float32Array(12),notes=SCORE.filter(e=>!e.silent);
+  const all=E.voices.map((v,n)=>({v,n}));
+  const last=all.map(()=>new Float32Array(12).fill(-1));
+  if(SCORE.length)for(let t=t0;t<=t1;t+=step){
+    const T=t-t0,best=new Array(12).fill(null),bv=new Float32Array(12);
+    for(const e of notes){if(e.t>t)break;const u=t-e.t;if(u>e.d+e.r)continue;const x=env(e,u);if(x>=bv[e.n]){bv[e.n]=x;best[e.n]=e;}}
+    all.forEach((o,k)=>{
+      const e=best[o.n];if(!e)return;
+      const p=placeOf(e,t);panGains(p.x,p.y,gv);
+      for(let i=0;i<12;i++){const prm=o.v.sp.gains[i].gain,l=last[k][i];
+        if(l<0){prm.setValueAtTime(gv[i],T);last[k][i]=gv[i];}
+        else if(Math.abs(gv[i]-l)>2e-3){prm.setValueAtTime(l,Math.max(0,T-step));prm.linearRampToValueAtTime(gv[i],T);last[k][i]=gv[i];}}
+    });
+  }
+  // field voices: same parameter functions as live, written as ramps every 40 ms
+  const fs=.04,flast=new Map(),gg=new Float32Array(12);let T=0;
+  const put=(p,x)=>{const o=flast.get(p);if(o===undefined){p.setValueAtTime(x,T);flast.set(p,x);}
+    else if(Math.abs(x-o)>Math.max(1e-4,Math.abs(o)*.004)){p.setValueAtTime(o,Math.max(0,T-fs));p.linearRampToValueAtTime(x,T);flast.set(p,x);}};
+  for(let t=t0;t<=t1;t+=fs){T=t-t0;ittenAudio(t,E.itten,put);}
+  if(FIELD.length)for(let t=t0;t<=t1;t+=fs){T=t-t0;const st=fieldAt(t),fade=fieldFade(t);
+    for(const id of FIELD_VOICED){const l=st[id],v=E.field[id];if(!l||!v)continue;
+      if(fade>0&&areaOf(l)>1e-7)setFieldVoice(v,l,layerGains(l,gg),put,fade);else put(v.lvl.gain,0);}}
+}
+/* one stretch of sound. The first three scenes come in one piece; Stölzl and Schlemmer are rendered a minute at a time, so it fits in memory:
+   each minute begins twelve seconds early, so the long tones and the echo are already there */
+async function renderPart(stereo,t0,t1,later){
+  const sr=CONFIG.sampleRate,ch=stereo?2:12,from=later?Math.max(SECT.stolzl.t0,Math.floor(t0-12)):t0,skip=Math.round((t0-from)*sr),n=Math.round(t1*sr)-Math.round(t0*sr);
+  const oc=new OfflineAudioContext({numberOfChannels:ch,length:skip+n,sampleRate:sr});
+  const E=buildEngine(oc,later);
+  if(stereo){
+    const sp=oc.createChannelSplitter(12),sum=oc.createGain(),cp=oc.createDynamicsCompressor();sum.gain.value=.55;
+    cp.threshold.value=-8;cp.ratio.value=8;cp.attack.value=.005;cp.release.value=.2;
+    for(let i=0;i<12;i++){const p=oc.createStereoPanner();p.pan.value=clamp(-Math.sin(CONFIG.speakers[i]*D2R)*CONFIG.stereoWidth,-1,1);sp.connect(p,i);p.connect(sum);}
+    E.master.connect(sp);sum.connect(cp);cp.connect(oc.destination);
+  }else{
+    oc.destination.channelCountMode='explicit';oc.destination.channelInterpretation='discrete';E.master.connect(oc.destination);
+  }
+  if(later)for(const f in E.later){const A=LATER[f].api,a=Math.max(from,SECT[f].t0),b=Math.min(t1,SECT[f].t1);if(b<=a)continue;
+    for(const ev of A.eventsBetween(ownT(f,a),ownT(f,b)))A.voice(E.later[f],ev,ev.t-ownT(f,from));
+    if(A.automate)A.automate(E.later[f],ownT(f,a),ownT(f,b),a-from);}
+  else{
+    for(const e of SCORE){if(e.silent||e.t+e.d+e.r<t0||e.t>t1)continue;
+      const v=E.voices[e.n],gn=oc.createGain();gn.gain.value=0;v.src.connect(gn);gn.connect(v.sp.input);envSchedule(gn.gain,e,e.t-t0,0);}
+    automateOffline(E,t0,t1);
+  }
+  return pcm24(await oc.startRendering(),skip);
+}
+async function renderAudio(stereo,t0=0,t1=S.end+1){
+  const sr=CONFIG.sampleRate,ch=stereo?2:12,at=Infinity,parts=[],c0=performance.now();let bytes=0;
+  const take=async(a,b,later)=>{rStatus(`Rendering ${stereo?'stereo':'12-channel'} audio: ${Math.round(a-t0)} of ${Math.round(t1-t0)} s…`);const u=await renderPart(stereo,a,b,later);bytes+=u.length;parts.push(new Blob([u]));};
+  if(t0<at)await take(t0,Math.min(t1,at),false);
+  for(let a=Math.max(t0,at);a<t1-1e-6;a+=60)await take(a,Math.min(t1,a+60),true);
+  const blob=new Blob([wavHeader(ch,sr,bytes),...parts],{type:'audio/wav'});
+  rStatus(`Done in ${((performance.now()-c0)/1000).toFixed(1)} s: ${ch} ch, ${sr} Hz, 24-bit, ${(blob.size/1e6).toFixed(0)} MB.`);
+  return blob;
+}
+function wavHeader(ch,sr,data){     // WAVE_FORMAT_EXTENSIBLE, 24-bit PCM, any channel count
+  const ab=new ArrayBuffer(68),dv=new DataView(ab),u8=new Uint8Array(ab);
+  let o=0;const str=x=>{for(const c of x)u8[o++]=c.charCodeAt(0);},u32=v=>{dv.setUint32(o,v,true);o+=4;},u16=v=>{dv.setUint16(o,v,true);o+=2;};
+  str('RIFF');u32(60+data);str('WAVE');str('fmt ');u32(40);u16(0xFFFE);u16(ch);u32(sr);u32(sr*ch*3);u16(ch*3);u16(24);u16(22);u16(24);u32(0);
+  [1,0,0,0,0,0,0x10,0,0x80,0,0,0xaa,0,0x38,0x9b,0x71].forEach(b=>u8[o++]=b);
+  str('data');u32(data);return ab;
+}
+function pcm24(buf,skip){
+  const ch=buf.numberOfChannels,n=buf.length,u8=new Uint8Array((n-skip)*ch*3),chans=[];let o=0;for(let c=0;c<ch;c++)chans.push(buf.getChannelData(c));
+  for(let i=skip;i<n;i++)for(let c=0;c<ch;c++){let v=chans[c][i];v=v>1?1:v<-1?-1:v;v=Math.round(v*8388607);u8[o]=v&255;u8[o+1]=(v>>8)&255;u8[o+2]=(v>>16)&255;o+=3;}
+  return u8;
+}
+
+/* =====================================================================
+   INTERACTION — letters play the circles (hold to sustain)
+   ===================================================================== */
+const liveEvents=[],held={};
+const PIANO={KeyA:0,KeyW:1,KeyS:2,KeyE:3,KeyD:4,KeyF:5,KeyT:6,KeyG:7,KeyY:8,KeyH:9,KeyU:10,KeyJ:11};
+function keyToNote(code){
+  if(CONFIG.keymap==='piano')return code in PIANO?PIANO[code]:null;
+  if(/^Key[A-Z]$/.test(code))return(code.charCodeAt(3)-65)%12;return null;
+}
+function noteOn(code,n){
+  if(!ctx||held[code]||!['grunow','albers'].includes(filmAt(filmT())))return;   // Itten stays in black, white and grey, and Stölzl and Schlemmer play themselves: no notes there
+  if(ctx.state!=='running')ctx.resume();
+  const e={t:ctx.currentTime,n,a:.02,d:1e5,r:.9,lvl:.9,live:true};
+  liveEvents.push(e);held[code]={e,s:sound(e,e.t)};
+}
+function noteOff(code){
+  const h=held[code];if(!h)return;delete held[code];
+  const now=ctx.currentTime,e=h.e;e.d=Math.max(e.a,now-e.t);
+  const gp=h.s.g.gain;gp.cancelScheduledValues(now);gp.setValueAtTime(e.lvl*env(e,now-e.t),now);gp.linearRampToValueAtTime(0,now+e.r);h.s.endT=now+e.r;
+}
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+const panel=$('panel'),sinkSel=$('sink'),scrub=$('scrub');
+scrub.max=S.end.toFixed(1);
+ORDER.forEach((f,i)=>{
+  const o=document.createElement('option');o.value=f;o.textContent=`scene ${i+1} · ${TITLES[f].split(' · ')[0]}`;$('rRange').appendChild(o);
+  const d=document.createElement('div');d.className='row';const h=document.createElement('button');h.textContent=`${i+1} ${TITLES[f]}`;h.className='sceneHead';h.dataset.f=f;h.onclick=()=>seek(SECT[f].t0);d.appendChild(h);$('scenes').appendChild(d);
+  const r=document.createElement('div');r.className='row scenes';$('scenes').appendChild(r);
+  SCENES.filter(s=>s[2]===f).forEach(([k,name])=>{const b=document.createElement('button');b.textContent=name.split(' ')[0];b.title=name;b.dataset.k=k;b.onclick=()=>seek(S[k]);r.appendChild(b);});
+});
+$('inter').checked=CONFIG.interaction;
+$('ndiUrl').value=CONFIG.ndi.url;$('ndiMon').checked=CONFIG.ndi.monitor;$('ndiVid').checked=CONFIG.ndi.video;
+$('mode').onchange=e=>setMode(e.target.value);
+$('ndiUrl').onchange=e=>{CONFIG.ndi.url=e.target.value;ndiClose();if(route.mode==='ndi')ndiConnect();};
+$('ndiMon').onchange=e=>{CONFIG.ndi.monitor=e.target.checked;setMode(route.mode);};
+$('ndiVid').onchange=e=>{CONFIG.ndi.video=e.target.checked;};
+$('vol').oninput=e=>{CONFIG.masterVolume=+e.target.value;if(master)master.gain.setTargetAtTime(CONFIG.masterVolume,ctx.currentTime,.05);};
+$('res').onchange=e=>setResolution(+e.target.value);
+$('autoRes').onchange=e=>{AUTO.on=e.target.checked;AUTO.i=0;fitResolution();};
+$('guides').onchange=e=>showGuides=e.target.checked;
+$('spk').onchange=e=>showSpk=e.target.checked;
+$('inter').onchange=e=>CONFIG.interaction=e.target.checked;
+$('keymap').onchange=e=>CONFIG.keymap=e.target.value;
+$('hold').onchange=e=>CONFIG.hold=e.target.checked;
+$('rFrames').onclick=renderFrames;
+async function exportAudio(stereo){const r=exportRange();
+  try{download(await renderAudio(stereo,r.t0,r.t1),`${r.name}_dome_${stereo?'stereo':'12ch'}.wav`);}
+  catch(e){rStatus('Audio export failed: '+e.message+(r.t0===0&&r.t1===S.end?'. Try one scene at a time.':''));}}
+$('rAudio').onclick=()=>exportAudio(false);
+$('rStereo').onclick=()=>exportAudio(true);
+$('closePanel').onclick=()=>panel.classList.add('hidden');
+$('menuBtn').onclick=()=>panel.classList.remove('hidden');
+$('restart').onclick=()=>seek(0);
+$('play').onclick=togglePlay;
+$('fs').onclick=toggleFs;
+scrub.oninput=()=>seek(+scrub.value);
+$('begin').onclick=async()=>{$('start').style.display='none';await initAudio();seek(0);begun=true;};
+
+async function listSinks(){
+  if(!navigator.mediaDevices?.enumerateDevices)return;
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId!=='default');
+  const cur=sinkSel.value;sinkSel.innerHTML='<option value="">Default output</option>';
+  devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||`Output ${i+1}`;sinkSel.appendChild(o);});
+  sinkSel.value=cur;
+}
+async function setSink(id){
+  if(!ctx)return;
+  if(!ctx.setSinkId){status('This browser cannot choose an output device; set it in the OS.',true);return;}
+  try{await ctx.setSinkId(id||'');await setMode(route.mode);}catch(e){status('Could not open that device: '+e.message,true);}
+}
+sinkSel.onchange=()=>setSink(sinkSel.value);
+$('names').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());}catch(e){}listSinks();};
+listSinks();
+
+let statusMsg=null,statusWarn=false;
+function status(msg,warn){
+  if(msg!==undefined){statusMsg=msg;statusWarn=!!warn;}
+  const el=$('status');let s='';
+  if(ctx){s+=`${ctx.sampleRate} Hz · device max ${ctx.destination.maxChannelCount} ch\n`;
+    if(route.mode==='multi'){const ch=ctx.destination.channelCount;s+=`sending ${ch} discrete channels`;if(ch<12)s+=`\n⚠ device has ${ch} ch: channels ${ch+1}–12 are dropped`;}
+    if(route.mode==='stereo')s+='12 channels folded to stereo by speaker angle';
+    if(route.mode==='ndi')s+=`bridge ${ws&&ws.readyState===1?'connected':'not connected — run ndi_bridge.py'}`;}
+  else s+='audio starts on Begin';
+  if(statusMsg)s+='\n'+statusMsg;
+  el.textContent=s;el.className=(statusWarn||(route.mode==='multi'&&ctx&&ctx.destination.channelCount<12)||(route.mode==='ndi'&&!(ws&&ws.readyState===1)))?'warn':'';
+}
+status();
+
+function togglePlay(){if(!ctx)return;ctx.state==='running'?ctx.suspend():ctx.resume();}
+function toggleFs(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)panel.classList.add('hidden');});
+function sceneJump(dir){const t=filmT(),ks=SCENES.map(([k])=>S[k]);
+  if(dir>0){const nx=ks.find(x=>x>t+.6);seek(nx!==undefined?nx:S.end);}else{const pv=ks.filter(x=>x<t-2).pop();seek(pv!==undefined?pv:0);}}
+
+addEventListener('keydown',e=>{
+  if(e.target.matches('input[type=text],input:not([type]),select'))return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.shiftKey&&/^Digit[1-9]$/.test(e.code)){const f=ORDER[+e.code.slice(5)-1];if(f){e.preventDefault();seek(SECT[f].t0);}return;}
+  if(CONFIG.interaction){const n=keyToNote(e.code);if(n!==null){e.preventDefault();if(!e.repeat)noteOn(e.code,n);return;}}
+  switch(e.code){
+    case'Space':e.preventDefault();document.activeElement?.blur();togglePlay();break;
+    case'Enter':e.preventDefault();toggleFs();break;
+    case'Backquote':panel.classList.toggle('hidden');break;
+    case'Escape':if(!document.fullscreenElement)panel.classList.add('hidden');break;
+    case'ArrowRight':sceneJump(1);break;
+    case'ArrowLeft':sceneJump(-1);break;
+    case'Home':seek(0);break;
+    case'Digit1':$('inter').checked=CONFIG.interaction=!CONFIG.interaction;break;
+    case'Digit2':$('hold').checked=CONFIG.hold=!CONFIG.hold;break;
+    case'Digit3':$('spk').checked=showSpk=!showSpk;break;
+    case'Digit4':$('guides').checked=showGuides=!showGuides;break;
+  }
+});
+addEventListener('keyup',e=>{if(held[e.code])noteOff(e.code);});
+addEventListener('blur',()=>Object.keys(held).forEach(noteOff));
+
+function fmt(t){const m=Math.floor(t/60),s=t-m*60;return`${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`;}
+let lastUi=0,lastFrame=0;
+function frame(clock){
+  requestAnimationFrame(frame);
+  const dt=clock-lastFrame;lastFrame=clock;if(!rendering)autoResolution(dt,filmT());
+  if(!rendering){render();ndiSendVideo();}
+  const now=performance.now();
+  if(now-lastUi>100){lastUi=now;const t=filmT();
+    $('tc').textContent=fmt(t)+' / '+fmt(S.end)+(ctx&&ctx.state!=='running'?' ❚❚':'');
+    $('liveRes').textContent='now '+canvas.width+' px';
+    $('sceneName').textContent=ctx?sceneAt(t):'not started';
+    if(document.activeElement!==scrub)scrub.value=t;
+    document.querySelectorAll('.sceneHead').forEach(b=>b.classList.toggle('on',filmAt(t)===b.dataset.f));
+    document.querySelectorAll('.scenes button').forEach(b=>{const k=b.dataset.k,i=SCENES.findIndex(s=>s[0]===k),nx=SCENES[i+1];b.classList.toggle('on',t>=S[k]&&(!nx||t<S[nx[0]]));});
+    if(route.mode==='ndi')status();
+  }
+}
+buildTextures();
+setResolution(CONFIG.resolution);
+window.__film={scenes:SCENES.map(([k,n])=>[S[k],n]),seek,time:filmT,ready:()=>begun};
+requestAnimationFrame(frame);
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" id="weave">
+import * as THREE from 'three';
+/* =====================================================================
+   PAPER — the print pass. The picture is drawn flat into one target (colour; alpha = 0 nothing, .5 a thing in full shadow, 1 a thing in full light;
+   Schlemmer's stage is .4) and this one full-screen pass lays it on paper: three reads of the picture, two of the paper.
+   The paper is a tile made once at the start; it is fixed to the domemaster, so it neither swims nor flickers, and has no seams.
+   ===================================================================== */
+function makePaper(THREE, renderer, depth = true) {
+  const S = 1024, uniforms = { tC: { value: null }, tP: { value: null }, uM0: { value: 0 }, uPt: { value: 0 }, uPx: { value: 1 / 2048 } };
+  const frag = `precision highp float; varying vec2 vUv; uniform sampler2D tC, tP; uniform float uM0, uPx, uPt;
+const vec3 PAP = vec3(.93, .885, .80), SHD = vec3(.40, .30, .52);
+// uM0 < 0: a plain picture without a mask (scenes 1 to 3), where everything that is not black counts as printed
+vec4 T(vec2 p){ if (uM0 >= 0.) return texture2D(tC, p); vec4 c = texture2D(tC, vec2(p.x, 1. - p.y)); c.rgb = pow(c.rgb, vec3(2.2)); c.a = smoothstep(.0, .03, max(c.r, max(c.g, c.b))); return c; }
+float mk(float a){ float l = max(uM0, 0.); return clamp((a - l) / (.5 - l), 0., 1.); }
+void main(){ vec2 uv = vUv, s = uv * 2. - 1.; float r = length(s); if (r > 1.) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  vec4 P = texture2D(tP, uv * 2.), C, A, B; float tooth = P.r - .5, m, t; vec3 ink, bg;
+  uv += (P.ab - .5) * .0022; // the scissors are not perfectly steady
+  C = T(uv); m = mk(C.a); t = clamp(C.a * 2. - 1., 0., 1.); A = T(uv - vec2(.0011, -.0014)); B = T(uv + vec2(-.0065, .0085));
+  // a wash: more pigment in some places than in others
+  float k = uM0 < 0. ? .22 : 1.; // gently in scenes 1 to 3: Albers needs equal colours to stay equal
+  P.b = (texture2D(tP, mat2(.8, .6, -.6, .8) * uv * .68).b - .5) * k; P.g = (P.g - .5) * k;
+  ink = pow(max(C.rgb, .004), vec3(1. + .8 * P.b + .35 * P.g)) * mix(mix(vec3(1.), SHD, .72), vec3(1.), smoothstep(0., 1., t)); ink = mix(ink, PAP * ink * 1.08, uM0 < 0. ? 0. : .5);
+  vec3 wash = vec3(1. + .6 * P.b + .25 * P.g); bg = pow(C.rgb, mix(vec3(1.), wash, smoothstep(.004, .06, max(C.r, max(C.g, C.b)))));
+  // scissors: a bright cut edge towards the light, a hard shadow on whatever lies behind
+  ink = mix(ink, PAP, .8 * smoothstep(.3, .8, m - mk(A.a)) * smoothstep(1., .994, r)) * (1. + .20 * tooth); bg *= mix(vec3(1.), SHD, .75 * mk(B.a)) * (1. + .16 * tooth);
+  vec3 c = mix(bg, ink, m) + .006 * max(tooth, 0.) * (1. - m);
+  if (uPt > 0.) c = mix(c, pow(vec3(.9216, .8963, .8388), wash) * (1. + .16 * tooth), smoothstep(uPt + 3. * uPx, uPt, length(uv * 2. - 1. - vec2(0., -.45)))); // the white point that opens at the end of Stölzl
+  gl_FragColor = vec4(c * smoothstep(1., 1. - 4. * uPx, r), 1.);
+  #include <colorspace_fragment>
+}`;
+  // the paper: r tooth, g blotches, b wide washes, a wobble
+  function sheet() {
+    let seed = 7; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const layer = (cells) => { const out = new Float32Array(S * S); cells.forEach(([n, a]) => { const g = Float32Array.from({ length: n * n }, rnd), k = n / S; for (let y = 0; y < S; y++) { const fy = y * k, y0 = Math.floor(fy), v = fy - y0, sv = v * v * (3 - 2 * v), r0 = y0 % n * n, r1 = (y0 + 1) % n * n; for (let x = 0; x < S; x++) { const fx = x * k, x0 = Math.floor(fx), u = fx - x0, su = u * u * (3 - 2 * u), a0 = x0 % n, a1 = (x0 + 1) % n; out[y * S + x] += a * ((g[r0 + a0] * (1 - su) + g[r0 + a1] * su) * (1 - sv) + (g[r1 + a0] * (1 - su) + g[r1 + a1] * su) * sv); } } });
+      let m = 0, q = 0; for (const v of out) m += v; m /= out.length; for (const v of out) q += (v - m) ** 2; q = Math.sqrt(q / out.length); for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, 127.5 + (out[i] - m) / q * 44)); return out; };
+    const L = [layer([[512, 1], [256, 0.6], [128, 0.25]]), layer([[96, 1], [48, 0.8], [200, 0.5]]), layer([[8, 1], [17, 0.8], [35, 0.45]]), layer([[70, 1], [31, 0.8]])], d = new Uint8Array(S * S * 4); for (let i = 0; i < S * S; i++) for (let c = 0; c < 4; c++) d[i * 4 + c] = L[c][i];
+    const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  }
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat = new THREE.ShaderMaterial({ uniforms, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: frag, depthTest: false, depthWrite: false });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false; scene.add(quad);
+  const rt = new THREE.WebGLRenderTarget(8, 8, { colorSpace: THREE.SRGBColorSpace, depthBuffer: depth });
+  let flat = null, flatW = 0;
+  const pass = (tex, m0, px) => { uniforms.tP.value ??= sheet(); uniforms.tC.value = tex; uniforms.uM0.value = m0; uniforms.uPx.value = 1 / px; renderer.setRenderTarget(null); renderer.render(scene, cam); };
+  return { rt, size: (px) => { if (rt.width !== px) rt.setSize(px, px); return rt; }, pass,
+    canvas2d(c) { if (flatW !== c.width) { flatW = c.width; flat?.dispose(); /* a texture keeps the size it was made with; the film changes size when playback is slow */ flat = new THREE.CanvasTexture(c); flat.flipY = false; flat.generateMipmaps = false; flat.premultiplyAlpha = true; flat.minFilter = THREE.LinearFilter; } flat.image = c; flat.needsUpdate = true; pass(flat, -1, c.width); },
+    point: (r) => { uniforms.uPt.value = r; } };
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }), canvas = renderer.domElement, paper = makePaper(THREE, renderer, false);
+renderer.setPixelRatio(1); renderer.setSize(CONFIG.resolution, CONFIG.resolution, false);
+// flat shapes of Albers, drawn by the graphics card: triangles with a colour each, in order, laid over, multiplied or screened as the 2D canvas does it
+const flatRT = new THREE.WebGLRenderTarget(8, 8, { depthBuffer: false }), flatG = new THREE.BufferGeometry(), flatS = new THREE.Scene(), flatC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const flatM = [[THREE.OneFactor, THREE.OneMinusSrcAlphaFactor], [THREE.DstColorFactor, THREE.OneMinusSrcAlphaFactor], [THREE.OneFactor, THREE.OneMinusSrcColorFactor]].map(([blendSrc, blendDst]) => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc, blendDst,
+  vertexShader: 'attribute vec4 tint; varying vec4 vT; void main(){ vT = tint; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec4 vT; void main(){ gl_FragColor = vec4(vT.rgb * vT.a, vT.a); }' }));
+{ const m = new THREE.Mesh(flatG, flatM); m.frustumCulled = false; flatG.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2); flatS.add(m); }
+function flatShapes(f, W) { // f: p places, c colours, ix triangles, nv and ni how many are in use, runs [first, count, way]
+  if (!flatG.index) { flatG.setAttribute('position', new THREE.BufferAttribute(f.p, 2).setUsage(THREE.DynamicDrawUsage)); flatG.setAttribute('tint', new THREE.BufferAttribute(f.c, 4).setUsage(THREE.DynamicDrawUsage)); flatG.setIndex(new THREE.BufferAttribute(f.ix, 1).setUsage(THREE.DynamicDrawUsage)); }
+  for (const [a, n] of [[flatG.attributes.position, f.nv * 2], [flatG.attributes.tint, f.nv * 4], [flatG.index, f.ni]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; }
+  flatG.clearGroups(); for (const r of f.runs) flatG.addGroup(...r);
+  if (canvas.width !== W) renderer.setSize(W, W, false); if (flatRT.width !== W) flatRT.setSize(W, W);
+  renderer.setRenderTarget(flatRT); renderer.clear(); renderer.render(flatS, flatC); paper.point(0); paper.pass(flatRT.texture, -1, W);
+}
+WEAVE.api = { shapes: flatShapes, point: paper.point, over: (c) => { if (canvas.width !== c.width) renderer.setSize(c.width, c.width, false); paper.point(0); paper.canvas2d(c); }, canvas, buildEngine: () => null, rewind() {} };
+laterReady();
+</script>
+<script>
+// three.js comes from the internet. Without it the film still plays, on plain black instead of paper
+{const fail=()=>laterReady(true);document.getElementById('weave').addEventListener('error',fail);addEventListener('error',fail);setTimeout(fail,60000);}
+</script>
+</body>
+</html>
