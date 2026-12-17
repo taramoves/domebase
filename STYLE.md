@@ -328,7 +328,7 @@ bottom corners of its pane. It carries the header like the rest of the lab, so t
 from the index and the section menu. Panel paint, speaker, projector and hover colours are
 kept because they carry meaning — the fourth colour is an exit — and they are the same exception the
 3d math canvas has. The frame, the controls and the numbers are black on white, and the page has no
-dark mode. One JPEG test pattern is embedded as a data URL, which is 0.6 MB of the page.
+dark mode. The JPEG test pattern is its own file, fetched only when it is switched on.
 
 The same page carries two more views in tabs under the title — `dome`, `floor`, `3d` — and those
 two take a left panel: a ruled column of boxed groups (the palette in two columns, the room's own
@@ -341,6 +341,12 @@ pale tint each, one per kind, the working tool's own colour the way the master k
 states: light enough that a black hairline, a black name and the room's own marks all read on top of
 it, and each shown as a swatch on the menu so the room's colours are read off the menu. One switch per
 pane turns them all off and leaves the sheet white with black hairlines, as it was.
+
+The welcome video (`sketch/tools/welcomevideo/`) keeps floorplan's look, pane and picture both: black
+hairlines and Arial on white, French bold and English regular, orange for a speaker and for sound, blue
+for a projector and for the picture, and the grey floor with its grid when the dome is seen from
+outside. A speaker at rest is pale and fills with orange as it sounds. Fullscreen is black round the
+dome, since that is what the projectors show.
 
 `dist/lab/instrument/index.html` is hand-written and copied in by the build, and it is the one
 document page in the project with prose in it: the technology of the audience interaction
