@@ -1,6 +1,26 @@
 {
   "redirects": [
     {
+      "source": "/sketch/totalartwork",
+      "destination": "/sketch/totalworkofart/archive/totalartwork/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/totalartwork/(.*)",
+      "destination": "/sketch/totalworkofart/archive/totalartwork/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/triadic",
+      "destination": "/sketch/totalworkofart/schlemmer/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/triadic/(.*)",
+      "destination": "/sketch/totalworkofart/schlemmer/",
+      "permanent": false
+    },
+    {
       "source": "/lab/dome-diagram",
       "destination": "/lab/floorplan/",
       "permanent": true

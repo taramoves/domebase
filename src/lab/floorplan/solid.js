@@ -263,7 +263,7 @@
         var f = fr(s.az, s.r);
         var w = (s.w || 8) / 100 * R, h = (s.h || 10) / 100 * R, e = Math.min(w, h) * .35;
         prism(f, w, h, e, s.lfe ? INK : SPK, s.lfe ? INK : shade(SPK, -.18)).forEach(function (p) { solids.push(p); });
-        if (show.names !== 0) labels.push({ p: addv(f.p, mul(f.n, e)), n: f.n, text: "s" + (si + 1), kind: "dev" });
+        if (show.names !== 0) labels.push({ p: addv(f.p, mul(f.n, e)), n: f.n, text: "s" + (s.n || si + 1), kind: "dev" });
       });
     }
 

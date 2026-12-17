@@ -9,6 +9,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:12.5px/1.4 Arial,Helvetica,sans-serif;overflow:hidden;
   display:flex;flex-direction:column}
 #stage{overflow:hidden}
+#s,#fs{overflow:visible}
 #s{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);touch-action:none;display:block}
 .ov{position:absolute;display:flex;flex-direction:column;z-index:2;font-size:12.5px;line-height:1.3;color:var(--fg)}
 #bl{bottom:6px;left:6px;align-items:flex-start}
@@ -119,7 +120,7 @@ select{font:inherit;border:1px solid var(--bd);border-radius:0;background:var(--
 <div class="types"><button data-cam="plan">plan</button><button data-cam="front">front</button><button data-cam="34">three quarters</button><button data-cam="reset">reset</button></div>
 <h2>show</h2>
 <div class="row" id="gsh"></div>
-<div class="note" id="gkey"><i class="sw" style="background:#ff8a3d"></i> speaker &nbsp; <i class="sw" style="background:#2f6fed"></i> projector &nbsp; <i class="sw" style="background:#000"></i> lfe</div>
+<div class="note" id="gkey"><i class="sw" style="background:#ff8a3d"></i> speaker &nbsp; <i class="sw" style="background:#2f6fed"></i> projector &nbsp; <i class="sw" style="background:#000"></i> subwoofer</div>
 <h2>master</h2>
 <div class="row"><label>radius <select id="gmap"><option value="dome">from the zenith</option><option value="plan">across the plan</option></select></label></div>
 <div class="row"><label>room <input class="num" id="gR"> m</label><label>wall <input class="num" id="gWa"> m</label></div>
@@ -138,7 +139,11 @@ select{font:inherit;border:1px solid var(--bd);border-radius:0;background:var(--
 <script>
 const N=[1,2,20,40,40,80,80,80,80,80,80,80],CX=340,K=3.38,rad=Math.PI/180,C=['#fff','#e5484d','#f5c518','#2f6fed','#000'];
 const def=()=>({w:[2.7,5.4,null,null,null,null,null,null,null,null,null,null],col:{},circ:[{d:20,dia:1.5,az:45},{d:20,dia:1.5,az:135},{d:20,dia:1.5,az:225},{d:20,dia:1.5,az:315},{d:45,dia:1.5,az:45},{d:45,dia:1.5,az:135},{d:45,dia:1.5,az:225},{d:45,dia:1.5,az:315}],
-spk:[{n:1,r:0,o:0,w:8,h:10,cap:0},{n:4,r:22,o:0,w:8,h:10,cap:0},{n:8,r:34,o:0,w:8,h:10,cap:0},{n:16,r:47,o:0,w:8,h:10,cap:0},{n:32,r:62,o:0,w:8,h:10,cap:4},{n:32,r:80,o:0,w:8,h:10,cap:1}],
+/* The Satosphere, as SpatGRIS ships it (Dome93(32-32-16-8-4-1)Subs5 Satosphere.xml): rings at 90, 60, 45, 32, 18 and 0 degrees
+   of elevation, numbered from the top as in that file. Its azimuth 0 is the front; here 0 is the back, so every bearing is turned by 180. */
+spk:[{n:1,r:0,o:0,w:8,h:10,cap:0},{n:4,r:33.33,o:135,w:8,h:10,cap:0},{n:8,r:50,o:112.5,w:8,h:10,cap:0},{n:16,r:64.44,o:78.75,w:8,h:10,cap:0},{n:32,r:80,o:56.25,w:8,h:10,cap:0},{n:32,r:100,o:50.63,w:8,h:10,cap:0}],
+/* its five subwoofer channels, with their SpatGRIS output numbers: four round the room, and the main one */
+sub:[{n:100,az:185,r:80},{n:101,az:275,r:80},{n:102,az:5,r:80},{n:103,az:95,r:80},{n:104,az:170.21,r:100}],
 lfe:[[],[],[],[],[],[]],show:{p:1,c:1,s:1,n:1,t:0},op:100,
 rig:{spk:{mode:'rings',r:80,span:360,at:0},prj:{mode:'rings',r:45,span:360,at:0}}});
 let S=def();
@@ -149,7 +154,12 @@ S.show=Object.assign(def().show,S.show);
    `round` lays the whole count on one circle at a radius of its own. A state from before this
    field is a rings rig, which is what the page drew. */
 function n0(v,d){v=+v;return isFinite(v)?v:d}
+/* The rig this page drew before it had the room's real one. A saved state that still holds it, untouched, is given the real one. */
+const OLD='1:0:0,4:22:0,8:34:0,16:47:0,32:62:0,32:80:0';
+/* The subwoofers belong to the room's own 93 speakers: another count, or one round ring, is another rig and has none. */
+const SW_=6,subs=()=>S.rig.spk.mode==='round'||S.spk.map(s=>s.n).join()!=='1,4,8,16,32,32'?[]:S.sub||[];
 function fixRig(){
+  if(S.spk.map(s=>[s.n,s.r,s.o||0].join(':')).join()===OLD){const d=def();S.spk=d.spk;S.lfe=d.lfe;S.sub=d.sub}
   S.rig=(S.rig&&typeof S.rig==='object')?S.rig:{};
   ['spk','prj'].forEach(k=>{
     const d={mode:'rings',r:k==='spk'?80:45,span:360,at:0};
@@ -205,9 +215,12 @@ let num=0,nl=0;
 S.spk.forEach((s,r)=>{for(let i=0;i<s.n;i++){num++;const p=spXY(s,i),L=S.lfe[r].includes(i);if(L)nl++;
 h+=spR(s,p,`fill="${L?'#8b5cf6':'#ff8a3d'}" fill-opacity=".9" stroke="#333" stroke-width="1"`);
 if(S.show.n)h+=`<text x="${p.x.toFixed(2)}" y="${p.y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-size="10" fill="${L?'#fff':'#000'}" font-family="Arial,Helvetica,sans-serif" pointer-events="none">${num}</text>`}});
+subs().forEach(q=>{const a=q.az*rad,x=(CX+q.r*K*Math.sin(a)).toFixed(2),y=(CX-q.r*K*Math.cos(a)).toFixed(2),w=SW_*K;
+h+=`<rect x="${-w/2}" y="${-w/2}" width="${w}" height="${w}" transform="translate(${x} ${y}) rotate(${q.az})" fill="#000"/>`;
+if(S.show.n)h+=`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="9" fill="#fff" font-family="Arial,Helvetica,sans-serif" pointer-events="none">${q.n}</text>`});
 $('D2').innerHTML=h+'</g>';
 $('T').style.display=S.show.t?'':'none';$('T').setAttribute('opacity',S.op/100);
-T1=num+' speakers · LFE '+nl+'/5';
+T1=num+' speakers · '+(nl+subs().length)+' subwoofers';
 cnt();drawH()}
 document.querySelectorAll('[data-sh]').forEach(e=>{e.checked=!!S.show[e.dataset.sh];e.addEventListener('change',()=>{S.show[e.dataset.sh]=e.checked?1:0;render()})});
 $('op').value=S.op;
@@ -266,6 +279,7 @@ function cnt(){}
 const say=t=>{$('st').textContent=t;setTimeout(()=>$('st').textContent='',2500)};
 function saveJSON(){const sp=[];let n=0;
 S.spk.forEach((q,r)=>{for(let i=0;i<q.n;i++){n++;const t=dome.azOf(q,i);sp.push({n,ring:r+1,azimuth:+(((t%360)+360)%360).toFixed(2),radius:q.r,x:+(q.r/100*Math.sin(t*rad)).toFixed(4),y:+(q.r/100*Math.cos(t*rad)).toFixed(4),lfe:S.lfe[r].includes(i)})}});
+subs().forEach(q=>{const t=q.az;sp.push({n:q.n,ring:null,azimuth:t,radius:q.r,x:+(q.r/100*Math.sin(t*rad)).toFixed(4),y:+(q.r/100*Math.cos(t*rad)).toFixed(4),lfe:true})});
 const pj=[];S.circ.forEach((g,i)=>{const t=g.az||0;pj.push({n:i+1,azimuth:+(((t%360)+360)%360).toFixed(2),radius:g.d,diameter:g.dia,x:+(g.d/100*Math.sin(t*rad)).toFixed(4),y:+(g.d/100*Math.cos(t*rad)).toFixed(4)})});
 return JSON.stringify({app:'sat-dome-master',version:4,units:'radii and sizes are % of dome radius (100 = dome edge); azimuth in degrees clockwise from top; x,y in dome radii with +y up',state:S,derived:{ringEdges:bounds().b.slice(1).map(v=>+v.toFixed(3)),speakers:sp,projectors:pj,exitPanels:Object.keys(S.col).filter(k=>S.col[k]===4)}},null,1)}
 const keep=()=>({show:S.show,op:S.op});
@@ -280,7 +294,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.prevent
 render();
 </script>
 <script src="floorplan.js?v=1"></script>
-<script src="solid.js?v=1"></script>
+<script src="solid.js?v=2"></script>
 <script>
 /* The floor plan, and the room stood up in 3d. The plan shares the master's frame — the top of
    the drawing is the back of the house, which is the master's azimuth 0 — so the three views are
@@ -322,6 +336,7 @@ render();
         out.spk.push({ az: t, r: s.r, w: s.w, h: s.h, lfe: (S.lfe[ri] || []).indexOf(i) >= 0 });
       }
     });
+    subs().forEach(function (q) { out.spk.push({ az: q.az, r: q.r, w: SW_, h: SW_, lfe: true, n: q.n }); });
     (S.circ || []).forEach(function (g) { out.circ.push({ az: g.az || 0, r: g.d, dia: g.dia }); });
     Object.keys(S.col || {}).forEach(function (id) {
       if (+S.col[id] !== 4) return;
@@ -335,13 +350,13 @@ render();
   /* ---- the plan ------------------------------------------------------------------------- */
   function fitFloor() {
     var c = $("fcv"), s = $("fs");
-    var n = Math.max(160, Math.min(c.clientWidth, c.clientHeight) - 6);
+    var n = Math.max(160, Math.min(c.clientWidth, c.clientHeight) - 40);
     s.style.width = n + "px";
     s.style.height = n + "px";
   }
   function fitDome() {
     var c = $("dcv"), s = $("s");
-    var n = Math.max(160, Math.min(c.clientWidth, c.clientHeight) - 6);
+    var n = Math.max(160, Math.min(c.clientWidth, c.clientHeight) - 40);
     s.style.width = n + "px";
     s.style.height = n + "px";
   }
@@ -539,7 +554,7 @@ render();
       ctx.fillText(l.text, l.x, l.y);
     });
     say("gst", F.R + " m · wall " + F.wall + " m · " + F.deg + "°" +
-              (F.tilt ? " · tilt " + F.tilt + "° at " + F.tiltAz + "°" : "") + " · " + f.spk.length + " speakers · " +
+              (F.tilt ? " · tilt " + F.tilt + "° at " + F.tiltAz + "°" : "") + " · " + (f.spk.length - subs().length) + " speakers · " + (subs().length ? subs().length + " subwoofers · " : "") +
               f.circ.length + " projectors · " + f.exits.length + " exits · " + F.items.length + " items");
   }
   function gmove(e) {
@@ -858,7 +873,7 @@ render();
     say("dst", dome.panelCount(N) + " panels · " +
         (rs.mode === "round"
           ? tot + " speakers round one ring at " + rs.r + "% · " + rs.span + "° about " + rs.at + "°"
-          : tot + " speakers over " + S.spk.length + " rings " + rings.join("·")) + " · " +
+          : tot + " speakers over " + S.spk.length + " rings " + rings.join("·") + (subs().length ? " · " + subs().length + " subwoofers" : "")) + " · " +
         (rp.mode === "round"
           ? S.circ.length + " projectors round one circle at " + rp.r + "% · " + rp.span + "° about " + rp.at + "°"
           : S.circ.length + " projectors"));

@@ -187,6 +187,10 @@ out, it opens on the *Stamp trail* preset, and *Simulate participants* runs a cr
 preset. Its source is `src/lab/instrument/index.html`, and it is edited by hand; the record of
 what it says and what the escargot build holds is `work/lab/INSTRUMENT.md`.
 
+The speakers the page opens on are the Satosphère's as SpatGRIS ships them (`Dome93(32-32-16-8-4-1)Subs5
+Satosphere.xml`): rings at 90, 60, 45, 32, 18 and 0 degrees of elevation and five subwoofer channels, with that file's
+numbers. Its azimuth 0 is the front and the master's is the back, so every bearing is turned by 180.
+
 ## Sketch
 
 The lab holds tools and research; the sketch holds experiments — work that could go on a dome.
