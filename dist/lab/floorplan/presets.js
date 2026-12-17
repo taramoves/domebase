@@ -37,7 +37,7 @@
         [1, 330, 0], [2, 30, 0], [3, 0, 0], [4, 220, 0, 1], [5, 250, 0], [6, 110, 0]
       ],
       projectors: [[180, 100], [300, 100], [60, 100]],
-      venue: { computer: 158, map: "NEST Map", play: "NEST Play", link: "NDI" } },
+      venue: { computer: 140, map: "NEST Map", play: "NEST Play", link: "NDI" } },
     { key: "octo", name: "Ring of 8", // Dome8(8)Subs2 Octophony.xml
       speakers: [
         [1, 337.5, 0], [2, 22.5, 0], [3, 292.5, 0], [4, 67.5, 0], [5, 247.5, 0], [6, 112.5, 0],

@@ -207,8 +207,9 @@ The speakers floorplan opens on are the Satosphère's as SpatGRIS ships them
 ## Sketch
 
 `dist/sketch/tools/welcomevideo/index.html` is the welcome video (it was `minidome`, which redirects): a
-three-minute film for the dome itself, in French and English, about the room's projectors, speakers and
-computer, how a sound is placed and how a picture is made for a dome. It is drawn live as a domemaster,
+film of just under six minutes for the dome itself, in French and English: the room and the software
+that runs it, tracks and channels, algorithms, practices and software for spatial sound, how a picture is
+made for a dome, and how to send both. It is drawn live as a domemaster,
 and leaves as PNG frames, a stereo WAV, or a WAV with a channel for every speaker number.
 
 The film stands alone: its domes are in its own `templates.js`, the mini dome first. The words, the
@@ -217,7 +218,8 @@ dome does not have, or its file does not say, is left out. **To make a new templ
 floorplan, fill in *welcome video* in its pane (where the computer stands, and the mapping software, the
 player and the link by name) and press `save as template`; it is then in the film's menu in that
 browser. For another computer, download the dome file there and open it in the film. To ship one with
-the film, add it to `templates.js`. Change the words in `SCRIPT` in `score.js`; the film greets every
+the film, add it to `templates.js`. Change the words in `SCRIPT` in `score.js`, where
+every line has a name that the drawings and the sounds go by; the film greets every
 dome the same way and says no dome's name.
 
 | file | what it holds |
@@ -225,7 +227,7 @@ dome the same way and says no dome's name.
 | `templates.js`, `venue.js` | the domes it comes with, and which one is open |
 | `score.js` | the words, the timing, every speaker's level |
 | `draw.js` | the picture |
-| `sound.js` | the two sounds, the outputs, NDI, the WAVs |
+| `sound.js` | the sounds, the outputs, NDI, the WAVs |
 | `page.js` | the pane, the keys, the frames |
 
 `node work/lab/check_welcome.cjs` checks the words and the levels for every template.

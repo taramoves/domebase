@@ -345,7 +345,8 @@ pane turns them all off and leaves the sheet white with black hairlines, as it w
 The welcome video (`sketch/tools/welcomevideo/`) keeps floorplan's look, pane and picture both: black
 hairlines and Arial on white, French bold and English regular, orange for a speaker and for sound, blue
 for a projector and for the picture, and the grey floor with its grid when the dome is seen from
-outside. A speaker at rest is pale and fills with orange as it sounds. Fullscreen is black round the
+outside. A speaker at rest is pale and fills with orange as it sounds. Where there are three tracks the second is green
+and the bass purple, on the track, its channels and the speakers they reach. Fullscreen is black round the
 dome, since that is what the projectors show.
 
 `dist/lab/instrument/index.html` is hand-written and copied in by the build, and it is the one

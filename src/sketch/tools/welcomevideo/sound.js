@@ -1,4 +1,4 @@
-/* sound.js — no music: one bowed string and one low tone, made at the start. Every track has a gain for
+/* sound.js — no music: a bowed string and a low tone, made at the start. Every track has a gain for
    every speaker; that is the whole spatialisation. Channel n is speaker n, as in SpatGRIS and floorplan,
    so a number no speaker has is a silent channel. */
 'use strict';
@@ -25,23 +25,23 @@ function makeBank(sr){
    output carries: one speaker each for the room, all of them panned for a pair of headphones. */
 const roomRows=(from,n)=>Array.from({length:n},(_,c)=>SPEAKERS.map(s=>s.n===from+c+1?1:0));
 const stereoRows=()=>{const a=SPK.map(q=>(clamp(Math.sin(q)*CONFIG.stereoWidth,-1,1)+1)*Math.PI/4);return[a.map(q=>.55*Math.cos(q)),a.map(q=>.55*Math.sin(q))];};
-const DEMO=new Set([...RING,...(MAINS.length?[PA]:[]),...(PB===undefined?[]:[PB])]);
+const MOVES=new Set([...MAINS,...BASS]);
 const mix=(row,g)=>{let v=0;for(let i=0;i<NS;i++)if(g[i])v+=row[i]*g[i];return v;};
 function buildEngine(ac,rows){
   const n=rows.length,mg=ac.createChannelMerger(n),sh=ac.createWaveShaper(),ms=ac.createGain(),bus={};
   sh.curve=limiterCurve();ms.gain.value=CONFIG.masterVolume;
   for(const nd of[sh,ms]){nd.channelCountMode='explicit';nd.channelCount=n;nd.channelInterpretation='discrete';}
-  for(const k of[...Object.keys(TRK),'demo']){const q=ac.createGain();q.out=rows.map((row,i)=>{const v=k==='demo'?0:mix(row,TRK[k]),on=k==='demo'?row.some((x,j)=>x&&DEMO.has(j)):v>0;if(!on)return null;const o=ac.createGain();o.gain.value=v;q.connect(o);o.connect(mg,0,i);return o;});bus[k]=q;}
+  for(const k of[...Object.keys(TRK),...MOVE]){const moves=MOVE.includes(k);const q=ac.createGain();q.out=rows.map((row,i)=>{const v=moves?0:mix(row,TRK[k]),on=moves?row.some((x,j)=>x&&MOVES.has(j)):v>0;if(!on)return null;const o=ac.createGain();o.gain.value=v;q.connect(o);o.connect(mg,0,i);return o;});bus[k]=q;}
   mg.connect(sh);sh.connect(ms);
-  return{master:ms,bus,rows,prev:null,held:rows.map(()=>0)};
+  return{master:ms,bus,rows,moves:MOVE.map(k=>({out:bus[k].out,prev:null,held:rows.map(()=>0)}))};
 }
-/* the demonstration's gains, handed over in steps of 25 ms */
+/* the gains of the tracks that move, handed over in steps of 25 ms */
 const GS=.025;
-function moveDemo(E,t0,t1,off){const o=E.bus.demo.out;for(let n=Math.ceil(t0/GS);n*GS<t1;n++){const t=n*GS,s=demo(t)?.g||NONE,g=E.rows.map((r,i)=>o[i]?mix(r,s):0),p=E.prev;
-  for(let i=0;i<g.length;i++){if(!o[i])continue;if(!p){o[i].gain.setValueAtTime(g[i],Math.max(0,off+t));continue;}if(g[i]===p[i]){E.held[i]=1;continue;}
-    if(E.held[i]){o[i].gain.linearRampToValueAtTime(p[i],Math.max(0,off+t-GS));E.held[i]=0;}          // hold the old value until now, or the ramp would begin long ago
+function moveDemo(E,t0,t1,off){for(let n=Math.ceil(t0/GS);n*GS<t1;n++){const t=n*GS,b=demo(t)?.b;E.moves.forEach((q,m)=>{const o=q.out,g=E.rows.map((r,i)=>o[i]&&b?mix(r,b[m]):0),p=q.prev;
+  for(let i=0;i<g.length;i++){if(!o[i])continue;if(!p){o[i].gain.setValueAtTime(g[i],Math.max(0,off+t));continue;}if(g[i]===p[i]){q.held[i]=1;continue;}
+    if(q.held[i]){o[i].gain.linearRampToValueAtTime(p[i],Math.max(0,off+t-GS));q.held[i]=0;}          // hold the old value until now, or the ramp would begin long ago
     o[i].gain.linearRampToValueAtTime(g[i],Math.max(0,off+t));}
-  E.prev=g;}}
+  q.prev=g;});}}
 function playNote(ac,Es,e,T0,late=0){
   const src=ac.createBufferSource(),a=ac.createGain(),t=Math.max(T0,0),b=BANK.b.get(e.ins+e.p);src.buffer=b;a.gain.value=e.g;
   if(late){a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(e.g,t+.02);}
@@ -64,7 +64,7 @@ async function initAudio(sink){
 function seek(t){
   t=clamp(t,0,FILM_END);if(!ctx){peek=t;return;}
   const now=ctx.currentTime;for(const s of sounding){s.a.gain.cancelScheduledValues(now);s.a.gain.setTargetAtTime(0,now,.02);try{s.src.stop(now+.15);}catch(e){}}sounding=[];
-  startAt=now-t;idx=0;for(const E of ENGS){for(const o of E.bus.demo.out){if(!o)continue;o.gain.cancelScheduledValues(now);o.gain.setValueAtTime(0,now);}E.prev=null;E.held.fill(0);}
+  startAt=now-t;idx=0;for(const E of ENGS)for(const q of E.moves){for(const o of q.out){if(!o)continue;o.gain.cancelScheduledValues(now);o.gain.setValueAtTime(0,now);}q.prev=null;q.held.fill(0);}
   autoT=t;while(idx<AE.length&&AE[idx].t<t){const e=AE[idx++];if(e.t+BANK.b.get(e.ins+e.p).duration>t+.1)sounding.push(playNote(ctx,ENGS,e,now,t-e.t));}
 }
 function tick(){

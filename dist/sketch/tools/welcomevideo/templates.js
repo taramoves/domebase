@@ -12,7 +12,7 @@ const TEMPLATES=[
   {key:'mini',name:'mini dome',speakers:[
     [1,330,0],[2,30,0],[3,0,0],[4,220,0,1],[5,250,0],[6,110,0]],
    projectors:[[180,0],[300,0],[60,0]],
-   venue:{computer:158,map:'NEST Map',play:'NEST Play',link:'NDI'}},
+   venue:{computer:140,map:'NEST Map',play:'NEST Play',link:'NDI'}},
   {key:'octo',name:'ring of 8',speakers:[
     [1,337.5,0],[2,22.5,0],[3,292.5,0],[4,67.5,0],[5,247.5,0],[6,112.5,0],[7,202.5,0],[8,157.5,0],
     [9,330,0,1,1.4],[10,30,0,1,1.4]],
