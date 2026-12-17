@@ -125,25 +125,42 @@ never become public URLs.
 
 ## Lab
 
-`dist/lab/floorplan/index.html` is the SAT dome master with the room around it: one page, three
-views, the master first, so the diagram opens as it has always been. The master is one SVG, no
-library and no network, with panel rings, projector circles and speaker rings drawn as percentages
-of the dome radius, numbers and a test pattern to switch on. It saves to `localStorage` and
-downloads a JSON save. Panels paint the four states, so it keeps the colours of the working tool;
-the frame and the controls are black on white like the rest of the site. Its source is
-`src/lab/floorplan/index.html`.
+`dist/lab/floorplan/index.html` mocks up a dome: a numbered plate of its panels, speakers and
+projectors, the floor under it, and the two stood up in 3d. No library and no network. It opens on
+the Satosphère.
 
-The dome's own numbers are fields at the left of the first view: the radius and the wall in metres,
-the screen's span in degrees, how many speakers, how many projectors, and whether the panels are
-quads or cut in two. A count is
-read off the rig the room already is and scaled from it, so a number put back where it came from
-returns that rig exactly, whatever was typed in between; a ring that holds one speaker is the pole
-and stays one. `triangles` cuts every panel in two along a diagonal that turns with the band, on the
-plate and on the hemisphere, and the panel keeps its colour and its exit either way. The radius and
-the wall are the floor's own room fields: one room, three panes, one set of numbers. The degrees are
-the screen's own span across the room, 180 for the hemisphere: past that the screen keeps its base
-and its wall and is a larger sphere, so it springs from the wall's top, widens above it and its
-horizon comes up off the wall — the floor, the wall and the plate do not move.
+**One dome is one file.** `domefile.js` writes the name, the radius, wall, span and tilt, the panels,
+every speaker, the projectors and the floor's items as one JSON (`app: "domebase-dome"`). A bearing in
+it is clockwise from the front seen from above and a height is degrees above the horizon, so another
+page can draw the dome looking up, mirrored, without asking how this one draws. `save` keeps it by
+name in the browser, `download` gives the file, and the open dome survives a reload. Saves from before
+— a dome master, a room, and what the browser kept — still open; their rings are read into speakers.
+
+**A speaker is one entry**: number, bearing, height, distance, sub or not. A ring is only a way of
+adding several, or whatever happens to hang at one height. On the plate a drag moves one speaker, alt
+turns its ring, shift lifts it, ctrl holds to 5°; arrows nudge the chosen one. `number by clicking`
+gives each clicked speaker the next number and swaps with whoever had it, and `number them all` goes
+by ring. A number two speakers share is outlined in red, and such a rig is not written for SpatGRIS.
+
+**SpatGRIS** speaker setups open from the same button or dropped on the page, in all three forms
+SpatGRIS has written, and `for SpatGRIS` writes the 3.x form, which 3 and 4 both read. The files have
+no size in them, so the radius is typed. The turn of a rotated speaker group is not applied; the page
+says so when a file has one.
+
+The degrees are the screen's own span, 180 for the hemisphere: past that the screen keeps its base and
+its wall and is a larger sphere, and its horizon comes up off the wall. Panels paint the four states,
+so the plate keeps the colours of the working tool; a panel ring list like `1 12 12` sets how many are
+in each band, and `triangles` cuts each in two. `print` puts the numbered plate and the speaker list
+on paper.
+
+| file | what it holds |
+|---|---|
+| `rig.js` | speakers, rings, numbering |
+| `spatgris.js` | SpatGRIS setups in and out |
+| `domefile.js`, `presets.js` | the file, old saves, the domes to start from |
+| `state.js` | the open dome, undo, the shelf |
+| `plate.js`, `pane.js`, `page.js` | the plate, its pane, the floor and 3d |
+| `dome.js`, `floorplan.js`, `solid.js` | panel paths, the floor's maths, the 3d (also used by `lab/room`) |
 
 The same page carries the room: **four tabs — dome, floor, 3d, all** — all in the master's own
 frame, so the plan's top is the back of the house (the master's azimuth 0), x runs east and y back,
@@ -163,17 +180,13 @@ the air between two seats rather than their pitch, so the panel says how many of
 fit and what took the rest: the wall, or an aisle. A seat past the wall is dropped rather than slid,
 and laying out again replaces the last bank, so the numbers can be nudged. A switch turns the item
 tints off and leaves the plan as a plain sheet. The selected item's x, y, w, d and turn are fields in metres and
-degrees. The master's rings, speaker marks, projector circles and exit panels are laid over the plan
-where the master holds them. The 3d view stands the room up — the floor disc, the wall the screen
-springs from, the master's panels, seams, speakers, projectors and exits on the hemisphere, the
-floor's items as boxes and cylinders — paints it far to near, and orbits on a drag. `save room`
-writes one file holding the dome's state and the floor's; `load room` takes that file or a master
-save. Its files are `src/lab/floorplan/{index.html,floorplan.js,solid.js,dome.js}`, and the three modules
-load in node, so the check runs the code the page runs — the plan's maths, the room's solids and the
-dome's own counts together in `work/lab/check_floor.cjs`.
+degrees. The dome's rings, speakers, projectors and exits are
+laid over the plan where they hang. The 3d view stands the room up, paints it far to near, and orbits
+on a drag.
 
 ```bash
-node work/lab/check_floor.cjs    # the plan's frame and handles, the wall, a ring, the room, the camera
+node work/lab/check_floor.cjs      # the plan's frame and handles, the wall, the room, the camera
+node work/lab/check_domefile.cjs   # speakers, numbering, SpatGRIS files, the dome file and old saves
 ```
 
 `dist/lab/instrument/index.html` is also hand-written and copied in by the build: a document
@@ -187,11 +200,38 @@ out, it opens on the *Stamp trail* preset, and *Simulate participants* runs a cr
 preset. Its source is `src/lab/instrument/index.html`, and it is edited by hand; the record of
 what it says and what the escargot build holds is `work/lab/INSTRUMENT.md`.
 
-The speakers the page opens on are the Satosphère's as SpatGRIS ships them (`Dome93(32-32-16-8-4-1)Subs5
-Satosphere.xml`): rings at 90, 60, 45, 32, 18 and 0 degrees of elevation and five subwoofer channels, with that file's
-numbers. Its azimuth 0 is the front and the master's is the back, so every bearing is turned by 180.
+The speakers floorplan opens on are the Satosphère's as SpatGRIS ships them
+(`Dome93(32-32-16-8-4-1)Subs5 Satosphere.xml`), number for number; the other starting domes say in
+`presets.js` which file each came from.
 
 ## Sketch
+
+`dist/sketch/tools/welcomevideo/index.html` is the welcome video (it was `minidome`, which redirects): a
+film of just under six minutes for the dome itself, in French and English: the room and the software
+that runs it, tracks and channels, algorithms, practices and software for spatial sound, how a picture is
+made for a dome, and how to send both. It is drawn live as a domemaster,
+and leaves as PNG frames, a stereo WAV, or a WAV with a channel for every speaker number.
+
+The film stands alone: its domes are in its own `templates.js`, the mini dome first. The words, the
+timing, the test sounds and the panning all come out of the chosen dome, and a line about something the
+dome does not have, or its file does not say, is left out. **To make a new template**, set the dome up in
+floorplan, fill in *welcome video* in its pane (where the computer stands, and the mapping software, the
+player and the link by name) and press `save as template`; it is then in the film's menu in that
+browser. For another computer, download the dome file there and open it in the film. To ship one with
+the film, add it to `templates.js`. Change the words in `SCRIPT` in `score.js`, where
+every line has a name that the drawings and the sounds go by; the film greets every
+dome the same way and says no dome's name.
+
+| file | what it holds |
+|---|---|
+| `templates.js`, `venue.js` | the domes it comes with, and which one is open |
+| `score.js` | the words, the timing, every speaker's level |
+| `draw.js` | the picture |
+| `sound.js` | the sounds, the outputs, NDI, the WAVs |
+| `page.js` | the pane, the keys, the frames |
+
+`node work/lab/check_welcome.cjs` checks the words and the levels for every template.
+
 
 The lab holds tools and research; the sketch holds experiments — work that could go on a dome.
 

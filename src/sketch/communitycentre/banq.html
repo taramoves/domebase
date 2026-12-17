@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>community centre · BAnQ</title>
+<meta name="description" content="A reading hall in the spirit of the Grande Bibliothèque in Montréal for the dome: green glass louvres, a birch-slatted collection, long tables with lamps, stairs, shelves, books and loose pages, rendered into a domemaster fisheye.">
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<script type="module">
+// one room of the community centre; the engine (camera, arrangements, sound, automation, output) is dome.js
+import { run } from './dome.js';
+import scene from './scenes/banq.js';
+run(scene);
+</script>
+</body>
+</html>

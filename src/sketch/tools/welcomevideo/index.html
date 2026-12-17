@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>domebase/sketch/tools/welcome video</title>
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<style>
+/* floorplan's pane and fields (../../../lab/floorplan/index.html), beside a dome instead of a plate */
+:root{--bd:#c9c9c9}
+html,body{height:100%;margin:0}
+body{background:#fff;color:#000;font:12.5px/1.4 Arial,Helvetica,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button{padding:1px 2px;border:0;border-radius:0;background:none;color:#000;font:inherit;cursor:pointer;text-align:left}
+button:hover{text-decoration:underline}
+label{display:flex;align-items:center;gap:3px;white-space:nowrap}
+input[type=checkbox]{width:14px;height:14px;margin:0}
+input[type=range]{width:100%;height:14px;margin:0}
+select,.txt{font:inherit;border:1px solid var(--bd);border-radius:0;background:#fff;color:#000;box-sizing:border-box}
+select{width:100%}
+select.small{width:auto}
+.txt{width:130px;padding:1px 2px}
+#view{flex:1;min-height:0;display:flex;border-top:1px solid var(--bd)}
+.pane{flex:0 0 214px;width:214px;border-right:1px solid var(--bd);overflow-y:auto;overflow-x:hidden}
+.pane h2{font-size:12.5px;font-weight:700;margin:0;padding:3px 6px;background:#efefef;border-bottom:1px solid var(--bd);border-top:1px solid var(--bd)}
+.pane h2:first-child{border-top:0}
+.row,.note{padding:3px 6px;border-bottom:1px solid var(--bd)}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px}
+.types{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--bd)}
+.types>*{padding:3px 6px;border-right:1px solid var(--bd);color:#000;text-decoration:none}
+.types>*:nth-child(2n){border-right:0}
+.types>*:hover{background:#efefef;text-decoration:none}
+#scenes button{display:block;width:100%;padding:3px 6px;border-bottom:1px solid var(--bd)}
+#scenes button:hover{background:#efefef;text-decoration:none}
+#scenes button.on{background:#000;color:#fff}
+.bad{color:#c1121f}
+#film{flex:1;min-width:0;position:relative;container-type:size;background:#fff}
+#film canvas{position:absolute;left:50%;top:50%;width:min(96cqw,96cqh);height:min(96cqw,96cqh);transform:translate(-50%,-50%);clip-path:circle(50%)}
+#film::before{content:'';position:absolute;left:50%;top:50%;width:calc(min(96cqw,96cqh) + 2px);height:calc(min(96cqw,96cqh) + 2px);transform:translate(-50%,-50%);background:#000;clip-path:circle(50%)}
+#film:fullscreen{background:#000;cursor:none}
+#film:fullscreen canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh)}
+@media(max-width:640px){body{overflow:auto}#view{flex-direction:column-reverse;flex:none}.pane{width:auto;flex:none;border-right:0;overflow:visible}#film{flex:none;height:100vw}}
+</style></head><body>
+<!--nav domebase/sketch/tools/welcome video-->
+<div id="view">
+<div class="pane">
+<h2>dome</h2>
+<div class="row"><select id="dome" aria-label="dome"></select></div>
+<div class="types"><button id="dopen">open a file</button><a href="../../../lab/floorplan/">make one</a><button id="drop" hidden>remove</button></div>
+<div class="note" id="dnote"></div>
+<h2>film</h2>
+<div class="types"><button id="play">play</button><button id="restart">from the start</button></div>
+<div class="row"><input id="scrub" type="range" min="0" max="100" step="0.1" value="0" aria-label="time"><span id="tc"></span><label><input type="checkbox" id="loop"> loop</label></div>
+<div id="scenes"></div>
+<h2>picture</h2>
+<div class="types"><button id="fs">fullscreen</button></div>
+<div class="row"><label>size <select id="res" class="small"><option>1024</option><option selected>2048</option><option>3072</option><option>4096</option></select> px</label></div>
+<div class="row"><label><input type="checkbox" id="front" checked> front</label><label><input type="checkbox" id="meters"> speaker levels</label></div>
+<h2>sound</h2>
+<div class="row"><select id="mode" aria-label="sound goes to"><option value="stereo">stereo</option><option value="multi"></option><option value="ndi">NDI, by the bridge</option></select></div>
+<div class="row"><select id="sink" aria-label="output device"><option value="">default output</option></select><button id="names">name the devices</button></div>
+<div id="ndi" hidden>
+<div class="row"><label>bridge <input id="ndiUrl" class="txt"></label></div>
+<div class="row"><label><input type="checkbox" id="ndiMon"> stereo here too</label><label><input type="checkbox" id="ndiVid"> send the picture</label></div>
+</div>
+<div class="row"><label>volume</label><input id="vol" type="range" min="0" max="1.5" step="0.01" value="0.9" aria-label="volume"></div>
+<div class="note" id="status"></div>
+<h2>files</h2>
+<div class="row"><label><select id="fps" class="small"><option>24</option><option selected>30</option><option>60</option></select> frames a second</label></div>
+<div class="types"><button id="rFrames">PNG frames</button><button id="rStereo">stereo WAV</button><button id="rAudio"></button></div>
+<div class="note" id="rStatus">frames are the size set under picture</div>
+<h2>keys</h2>
+<div class="note">space play · enter fullscreen · ← → scenes · home start</div>
+</div>
+<div id="film"><canvas id="dome_"></canvas><canvas id="over"></canvas></div>
+</div>
+<input type="file" id="dfile" accept=".json,application/json" hidden>
+<script src="templates.js?v=2"></script>
+<script src="venue.js?v=2"></script>
+<script src="score.js?v=2"></script>
+<script src="draw.js?v=2"></script>
+<script src="sound.js?v=2"></script>
+<script src="page.js?v=2"></script>
+</body></html>
