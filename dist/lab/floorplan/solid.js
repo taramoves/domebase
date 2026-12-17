@@ -100,6 +100,19 @@
     return tilted(sph(az, pct, "plan", spec.R, spec.wall || 0, spec.deg || 180), lean(spec));
   }
 
+  /* Where a speaker hangs, and how it faces: `el` degrees above the horizon and `d` screen radii out
+     from the screen's centre, leaned with the rest. It is a place in the room and not a reading of the
+     master, so a speaker off the screen, or under its edge, is drawn where it is. */
+  function speakerFrame(s, spec) {
+    var L = lean(spec), h = (spec.deg || 180) / 2 * D, Rs = spec.R / (Math.sin(h) || 1e-12), a = s.az * D, e = s.el * D;
+    var c = [0, 0, (spec.wall || 0) - Rs * Math.cos(h)];
+    var n = [Math.cos(e) * Math.sin(a), Math.cos(e) * Math.cos(a), Math.sin(e)], t = [Math.cos(a), -Math.sin(a), 0];
+    var p = tilted(addv(c, mul(n, Rs * (s.d == null ? 1 : s.d))), L);
+    n = turn(n, L); t = turn(t, L);
+    return { p: p, n: n, t: t, u: cross(n, t) };
+  }
+  function speakerPoint(s, spec) { return speakerFrame(s, spec).p; }
+
   function ringPts(n, R, z, az0) {
     var out = [], i;
     for (i = 0; i <= n; i++) out.push(rim((az0 || 0) + 360 * i / n, R, z));
@@ -260,7 +273,7 @@
     if (show.speakers !== 0) {
       (spec.speakers || []).forEach(function (s, si) {
         if (s.hide) return;
-        var f = fr(s.az, s.r);
+        var f = s.el == null ? fr(s.az, s.r) : speakerFrame(s, spec);
         var w = (s.w || 8) / 100 * R, h = (s.h || 10) / 100 * R, e = Math.min(w, h) * .35;
         prism(f, w, h, e, s.lfe ? INK : SPK, s.lfe ? INK : shade(SPK, -.18)).forEach(function (p) { solids.push(p); });
         if (show.names !== 0) labels.push({ p: addv(f.p, mul(f.n, e)), n: f.n, text: "s" + (s.n || si + 1), kind: "dev" });
@@ -361,7 +374,7 @@
   }
 
   return { sph: sph, rim: rim, ringPts: ringPts, arcs: arcs, frame: frame, patchPts: patchPts, prism: prism,
-           lean: lean, tilted: tilted, rimZ: rimZ, planPoint: planPoint, SPK: SPK, PRJ: PRJ,
+           lean: lean, tilted: tilted, rimZ: rimZ, planPoint: planPoint, speakerPoint: speakerPoint, SPK: SPK, PRJ: PRJ,
            box: box, cyl: cyl, shade: shade, scene: scene, camera: camera, project: project,
            projectLabels: projectLabels, sub: sub, dot: dot, cross: cross, unit: unit, mul: mul };
 });

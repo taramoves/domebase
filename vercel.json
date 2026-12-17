@@ -89,6 +89,16 @@
       "source": "/sketch/spiral/(.*)",
       "destination": "/sketch/avloopers/?player=azimuth",
       "permanent": false
+    },
+    {
+      "source": "/sketch/tools/minidome",
+      "destination": "/sketch/tools/welcomevideo/",
+      "permanent": false
+    },
+    {
+      "source": "/sketch/tools/minidome/(.*)",
+      "destination": "/sketch/tools/welcomevideo/",
+      "permanent": false
     }
   ],
   "outputDirectory": "dist",
